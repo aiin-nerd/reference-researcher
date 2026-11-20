@@ -29,7 +29,7 @@ export async function makeConfig(platform='instagram',{dedicated=false,ready=fal
   Object.assign(c.account,{targetHandle:ME,channelBrief:'퇴근 후 간단 집밥',audience:'요리 초보 직장인',topics:['퇴근 후 15분 저녁','일주일 장보기'],pillars:[{name:'집밥',targetPercent:70},{name:'장보기',targetPercent:30}],avoid:['술안주'],profileConfirmed:true});
   Object.assign(c.account.strategy,{goal:'저장 수 늘리기',desiredDirection:'재료 적은 집밥',keep:['짧은 조리 과정'],change:[],doNotPursue:['먹방'],successSignals:['저장 수'],confirmedAt:T,revision:'S1'});
   Object.assign(c.account.accountAnalysis,{status:'complete',accountHandle:ME,profileUrl:profileUrl(platform),checkedAt:T,observedPostUrls:urls,sampleSize:30,reportSHA256:'0'.repeat(64),observationsSHA256:'0'.repeat(64)});
-  Object.assign(c.research,{accountId:dedicated?RESEARCH:ME,dedicatedAccount:dedicated,confirmedAt:dedicated?T:'',trainingActions:dedicated?['like','watch-to-end','not-interested']:[],reinforceAfterRegistration:dedicated});
+  Object.assign(c.research,{accountId:dedicated?RESEARCH:ME,dedicatedAccount:dedicated,confirmedAt:dedicated?T:'',trainingActions:dedicated?['like','watch-to-end','not-interested']:[],reinforceAfterRegistration:dedicated,viewOnly:dedicated?{declined:false,declinedAt:'',ratioWarningShown:false}:{declined:true,declinedAt:T,ratioWarningShown:true}});
   Object.assign(c.research.measured,{loginCheck:'이 PC에서 잰 로그인 확인 방법',videoDetail:'이 PC에서 잰 영상 정보 읽는 방법',subtitles:platform==='tiktok'?'이 PC에서 잰 자막 읽는 방법':'',profileGrid:'이 PC에서 잰 프로필 조회수 읽는 방법',notInterested:dedicated?'이 PC에서 잰 관심 없음 누르는 방법':'',measuredAt:T});
   const plan=makePlan();
   Object.assign(c.discovery,{searchRegions:['KR','US'],searchPlan:plan,searchKeywords:plan.map(p=>p.query),planConfirmedAt:T,planSHA256:digest(plan)});
@@ -42,7 +42,6 @@ export async function makeConfig(platform='instagram',{dedicated=false,ready=fal
     analysis:{method:'ui-action',target:'분석 버튼'},verification:{method:'ui-card',target:'카드 상세',duplicateExpected:1}});
   Object.assign(c.schedule,{time:'07:00'});
   Object.assign(c.operation,{packageRoot:path.join(os.tmpdir(),'reference-researcher-sample'),deviceLabel:'sample-pc',nodeCommand:'node'});
-  c.limits.maxPaidAnalyses=15;
   for(const k of ['supabase','vercel'])Object.assign(c.integrations[k],{status:'not-required',checkedAt:T,evidence:'대시보드 화면으로 충분'});
   if(ready){
     c.schedule.enabledAfterTest=true;c.operation.routineId='routine-sample-1';
@@ -106,19 +105,24 @@ export function review(cand,c,{feed=cand.source==='feed',extra={}}={}){
   return cand;
 }
 
-// 회차 진행 파일. n = 등록 수.
-export function makeRun(c,{feed=7,search=3,status='complete'}={}){
+// 바퀴 기록 하나. n = 몇 번째 바퀴.
+export function makeCycle(c,n,over={}){
+  const dedicated=c.research.dedicatedAccount===true, train=dedicated;
+  return {n,fitBefore:{sampled:30,fit:9,firstCutFit:0},trained:train,trainingSkippedReason:train?'':'탐색 전용 계정이 아니라서 보기만 함',trainingMinutes:train?20:0,fitAfter:train?{sampled:30,fit:16,firstCutFit:2}:null,refreshed:n>1,feedMinutes:50,seen:180,opened:24,feedPassed:8,...over};
+}
+// 회차 진행 파일. feed·search = 등록 수, cycles = 돈 바퀴 수.
+export function makeRun(c,{feed=7,search=3,status='complete',cycles=1,stop='feed-share-met'}={}){
   const dedicated=c.research.dedicatedAccount===true;
-  const item=(i,source)=>{const id=c.platform==='tiktok'?'73000000000000001'+String(i).padStart(2,'0'):'RUNSAMPLE'+String(i).padStart(2,'0');return {cardNo:'R-'+String(i+1).padStart(3,'0'),videoId:id,account:'creator'+i,url:c.platform==='tiktok'?`https://www.tiktok.com/@creator${i}/video/${id}`:`https://www.instagram.com/reel/${id}/`,source,queryId:'Q1',pillar:'집밥',score:8,ratio:6.2,reason:'재료 세 가지 구성을 그대로 빌릴 수 있다',analyzed:true,verified:true}};
+  const item=(i,source)=>{const id=c.platform==='tiktok'?'73000000000000001'+String(i).padStart(2,'0'):'RUNSAMPLE'+String(i).padStart(2,'0');return {cardNo:'R-'+String(i+1).padStart(3,'0'),videoId:id,account:'creator'+i,url:c.platform==='tiktok'?`https://www.tiktok.com/@creator${i}/video/${id}`:`https://www.instagram.com/reel/${id}/`,source,queryId:'Q1',pillar:'집밥',score:8,ratio:6.2,reason:'재료 세 가지 구성을 그대로 빌릴 수 있다',analyzed:true,verified:true,analyzeAttempts:1}};
   const registered=[...Array.from({length:feed},(_,i)=>item(i,'feed')),...Array.from({length:search},(_,i)=>item(feed+i,'search'))];
   return {runId:'2026-11-20-run-1',date:'2026-11-20',platform:c.platform,status,startedAt:T,updatedAt:T,resumedCount:0,stage:'report',
     accountCheck:{expected:c.research.accountId,observed:c.research.accountId,ok:true},
-    minutes:{training:dedicated?20:0,feed:50,search:20,other:5},
-    feedFit:{before:{sampled:30,fit:9,firstCutFit:0},trainingDone:dedicated,trainingSkippedReason:dedicated?'':'탐색 전용 계정이 아니라서 보기만 함',after:dedicated?{sampled:30,fit:16}:null},
+    minutes:{training:dedicated?20*cycles:0,feed:50*cycles,search:20,other:5},
+    cycles:Array.from({length:cycles},(_,i)=>makeCycle(c,i+1)),cyclesRun:cycles,feedStop:{reason:stop,note:''},
     trainingActions:{like:dedicated?12:0,'watch-to-end':dedicated?12:0,'not-interested':dedicated?8:0},
-    feed:{seen:180,opened:24},search:{queriesRun:['Q1','Q2'],seen:40},
+    feed:{seen:180*cycles,opened:24*cycles},search:{queriesRun:['Q1','Q2'],seen:40},
     funnel:{collected:64,firstCut:30,qcPass:Math.max(registered.length,14)},
-    seenVideoIds:[],candidates:[],registered,
+    seenVideoIds:[],candidates:[],registered,mix:{feed,search},ratioShortfallReason:'',viewOnlyNotice:dedicated?'':'전용 계정을 쓰지 않아 길들이기를 못 하므로 피드 70 : 검색 30 을 지키기 어렵습니다',
     reinforcement:{watched:dedicated?registered.length:0,liked:dedicated?registered.length:0},
     paidCalls:registered.length,held:[],planChangeProposals:[],failures:[],nextActions:[],
     shortfallReason:registered.length<c.selection.goalMin?'기준을 통과한 영상이 부족했다':'',lookFirst:registered[0]?.cardNo??''};

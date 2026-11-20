@@ -18,7 +18,7 @@ test('배포 원본 점검(--distribution): 목록 밖 파일이 없다',()=>{
 });
 test('VERSION · CHANGELOG · package.json 의 판이 같다',async()=>{
   const v=(await read('VERSION')).trim();
-  assert.equal(v,'6.0.0');
+  assert.equal(v,'6.1.0');
   assert.ok((await read('CHANGELOG.md')).includes('## '+v));
   const pkg=await readJSON('package.json');
   assert.equal(pkg.version,v);assert.equal(pkg.scripts.test,'node --test tests/*.test.mjs');
@@ -65,6 +65,25 @@ test('문서가 통일 기준과 같은 말을 한다',async()=>{
   assert.ok((await read('START_PROMPT.md')).length<4000,'시작 지시문은 짧게');
   const preset=await read('docs/대시보드_연결_통합판.md');
   for(const must of ['GET /api/discoveries?sc=','POST /api/ref-add','"action": "add"','"action": "analyze"','GET /api/state','cardNumbers','"origin": "keyword"','300자','existed','sc_key','sc_credits','대시보드 재로그인 필요'])assert.ok(preset.includes(must),must);
+});
+test('6.1.0 규칙이 문서에 들어 있고 옛 숫자가 남아 있지 않다',async()=>{
+  const {required}=await import('../scripts/check-package.mjs');
+  for(const rel of required){
+    if(rel.startsWith('tests/')||rel==='CHANGELOG.md'||rel==='docs/검증_결과.md')continue;
+    const text=await read(rel);
+    assert.ok(!/115분|최대 115|목표일 뿐|3바퀴|300분/.test(text),rel+' 에 옛 숫자·문구');
+  }
+  const routine=await read('prompts/RESEARCH_ROUTINE.md');
+  for(const must of ['리서치용 계정으로 로그인해 주세요','기본 240분','(기본 2)바퀴','다시 길들이기 → 피드 새로 받기','바퀴를 다 쓰고도','ratioShortfallReason','limits.maxPaidAnalyses`(기본 20)','limits.maxAnalyzeAttemptsPerVideo`(3)','시간보다 정확함이 우선','보기 전용 설치','feedStop.reason'])assert.ok(routine.includes(must),must);
+  const install=await read('설치.md');
+  for(const must of ['"보기만"으로 넘어가지 않는다','리서치용 계정으로 로그인해 달라고 요청한다','끝내 리서치용 계정을 쓰지 않겠다고 할 때만','ratioWarningShown','최대 2바퀴','240분','한 줄로 알리기만 한다','limits.maxPaidAnalyses: 20'])assert.ok(install.includes(must),must);
+  assert.ok(!install.includes('몇 건까지 써도 되나요'),'크레딧 건수 질문이 남아 있음');
+  for(const rel of ['docs/탐색과_길들이기.md','docs/오류와_복구.md','docs/검증체크리스트.md','templates/aside-routine.md','skills/reference-researcher/SKILL.md','README.md']){
+    const text=await read(rel);
+    assert.ok(/리서치용 계정/.test(text),rel+' 리서치용 계정 규칙');
+    assert.ok(/2바퀴|바퀴 수/.test(text),rel+' 바퀴 규칙');
+  }
+  for(const must of ['바퀴','피드 n개 : 검색 n개','바퀴별 적합 비율'])assert.ok((await read('templates/final-report.md')).includes(must),must);
 });
 test('"학생" 표현과 옛 설정 이름이 배포 문서에 남아 있지 않다',async()=>{
   const {required}=await import('../scripts/check-package.mjs');

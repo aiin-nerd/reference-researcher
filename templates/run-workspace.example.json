@@ -18,15 +18,29 @@
     "search": 0,
     "other": 0
   },
-  "feedFit": {
-    "before": {
-      "sampled": 0,
-      "fit": 0,
-      "firstCutFit": 0
-    },
-    "trainingDone": false,
-    "trainingSkippedReason": "",
-    "after": null
+  "cycles": [
+    {
+      "n": 1,
+      "fitBefore": {
+        "sampled": 0,
+        "fit": 0,
+        "firstCutFit": 0
+      },
+      "trained": false,
+      "trainingSkippedReason": "",
+      "trainingMinutes": 0,
+      "fitAfter": null,
+      "refreshed": false,
+      "feedMinutes": 0,
+      "seen": 0,
+      "opened": 0,
+      "feedPassed": 0
+    }
+  ],
+  "cyclesRun": 0,
+  "feedStop": {
+    "reason": "",
+    "note": ""
   },
   "trainingActions": {
     "like": 0,
@@ -49,6 +63,12 @@
   "seenVideoIds": [],
   "candidates": [],
   "registered": [],
+  "mix": {
+    "feed": 0,
+    "search": 0
+  },
+  "ratioShortfallReason": "",
+  "viewOnlyNotice": "",
   "reinforcement": {
     "watched": 0,
     "liked": 0

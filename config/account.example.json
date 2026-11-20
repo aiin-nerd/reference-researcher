@@ -47,6 +47,11 @@
     "confirmedAt": "",
     "trainingActions": [],
     "reinforceAfterRegistration": false,
+    "viewOnly": {
+      "declined": false,
+      "declinedAt": "",
+      "ratioWarningShown": false
+    },
     "requests": {
       "parallel": false,
       "minSpacingSeconds": 1,
@@ -82,7 +87,8 @@
       "sampleTargetMin": 150,
       "sampleTargetMax": 200,
       "feedMinutes": 50,
-      "feedMinutesMax": 75
+      "feedMinutesMax": 75,
+      "maxCycles": 2
     },
     "searchPlan": [],
     "planConfirmedAt": "",
@@ -168,11 +174,13 @@
     "nodeCommand": ""
   },
   "limits": {
-    "maxMinutes": 115,
-    "maxUniqueVideos": 300,
+    "maxMinutes": 240,
+    "reserveMinutes": 30,
+    "maxUniqueVideos": 600,
     "maxRounds": 5,
     "maxConsecutiveNoNew": 2,
-    "maxPaidAnalyses": 0
+    "maxPaidAnalyses": 20,
+    "maxAnalyzeAttemptsPerVideo": 3
   },
   "integrations": {
     "supabase": {

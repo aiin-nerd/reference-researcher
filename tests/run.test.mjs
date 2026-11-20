@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateRun,actualMix,RUN_STATUS} from '../scripts/validate-run.mjs';
-import {makeConfig,makeRun,readJSON} from './helpers.mjs';
+import {validateRun,actualMix,RUN_STATUS,FEED_STOP} from '../scripts/validate-run.mjs';
+import {feedQuota,searchAllowance} from '../scripts/validate-config.mjs';
+import {makeConfig,makeRun,makeCycle,readJSON} from './helpers.mjs';
 
 const fails=(w,c,re,opts={final:true})=>{const e=validateRun(w,c,opts);assert.ok(e.some(x=>re.test(x)),'기대한 오류가 없음: '+re+'\n받은 오류: '+e.join(' | '))};
+const ok=(w,c,opts={final:true})=>assert.deepEqual(validateRun(w,c,opts),[]);
 
 test('정상 완료 회차 기록은 통과하고 실제 피드:검색 비율을 계산한다',async()=>{
   for(const p of ['instagram','tiktok'])for(const dedicated of [true,false]){
@@ -12,46 +14,131 @@ test('정상 완료 회차 기록은 통과하고 실제 피드:검색 비율을
     assert.deepEqual(actualMix(w),{feed:7,search:3,feedPercent:70,searchPercent:30});
   }
   assert.deepEqual(Object.values(RUN_STATUS),['진행 중','정상 완료','부분','차단']);
+  assert.deepEqual(FEED_STOP,['feed-share-met','max-cycles','time-limit','blocked']);
+});
+test('기본 바퀴 수는 2, 회차 시간은 240분',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  assert.equal(c.discovery.feedPolicy.maxCycles,2);assert.equal(c.limits.maxMinutes,240);
+  // 두 바퀴를 모두 최대 시간(20+75)으로 돌고 검색·등록 50분을 써도 한도 안
+  const w=makeRun(c,{cycles:2});w.cycles.forEach(x=>{x.feedMinutes=75});w.minutes.feed=150;w.minutes.search=30;w.minutes.other=20;
+  assert.deepEqual(validateRun(w,c,{final:true}),[]);
+});
+test('피드 몫 계산: 10개면 피드 7·검색 3, 15개면 피드 11·검색 5까지',async()=>{
+  const f=(await makeConfig()).discovery.feedPolicy;
+  assert.equal(feedQuota(10,f),7);assert.equal(searchAllowance(10,f),3);
+  assert.equal(feedQuota(15,f),11);assert.equal(searchAllowance(15,f),5);
+  assert.equal(searchAllowance(0,f),0);assert.equal(searchAllowance(4,f),2);
+});
+test('15개 등록: 피드 10·검색 5, 피드 11·검색 4 는 통과',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  for(const [feed,search] of [[10,5],[11,4]]){const w=makeRun(c,{feed,search});w.funnel.qcPass=15;ok(w,c)}
+});
+test('피드 몫이 모자란데 바퀴를 다 쓰지 않고 검색으로 메우면 실패',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  // 한 바퀴만 돌고 피드 4 · 검색 6
+  let w=makeRun(c,{feed:4,search:6,cycles:1});w.cycles[0].feedPassed=4;
+  fails(w,c,/피드 몫\(7개\)을 채우지 못했는데 "피드 몫 충족"으로 끝냄/);
+  fails(w,c,/바퀴를 다 쓰지 않고 검색으로 메움/);
+  // 이유만 바꿔 적어도 걸린다
+  w.feedStop.reason='max-cycles';w.ratioShortfallReason='피드에 맞는 영상이 적었다';
+  fails(w,c,/바퀴를 다 쓰지 않았는데 "바퀴 소진"으로 끝냄/);fails(w,c,/바퀴를 다 쓰지 않고 검색으로 메움/);
+  w.feedStop.reason='time-limit';
+  fails(w,c,/다음 바퀴를 돌 시간이 남았는데 "시간 한도"로 끝냄/);fails(w,c,/바퀴를 다 쓰지 않고 검색으로 메움/);
+});
+test('바퀴를 다 쓴 뒤에는 검색이 30%를 넘어도 되지만 이유를 적어야 한다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  const w=makeRun(c,{feed:4,search:6,cycles:2,stop:'max-cycles'});w.cycles.forEach(x=>{x.feedPassed=2});w.minutes.search=15;w.minutes.other=5;
+  fails(w,c,/비율 미달 이유\(ratioShortfallReason\) 필요/);
+  w.ratioShortfallReason='두 바퀴 모두 피드 적합 비율이 30% 안팎이었다';ok(w,c);
+  assert.deepEqual(actualMix(w),{feed:4,search:6,feedPercent:40,searchPercent:60});
+});
+test('시간이 모자라 바퀴를 덜 돈 경우: 정말 시간이 없을 때만 인정',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  // 한 바퀴를 최대 시간으로 돌아 95분 사용 → 다음 바퀴(70분) + 남겨 둘 30분 = 195 ≤ 240 이라 아직 시간이 있다
+  let w=makeRun(c,{feed:4,search:6,cycles:1,stop:'time-limit'});w.cycles[0].feedMinutes=75;w.cycles[0].feedPassed=4;w.minutes.feed=75;w.ratioShortfallReason='시간 부족';
+  fails(w,c,/다음 바퀴를 돌 시간이 남았는데/);
+  // 회차 한도가 180분이면 95 + 70 + 30 > 180 → 인정
+  c.limits.maxMinutes=180;w.minutes.search=10;w.minutes.other=5;ok(w,c);
+});
+test('피드 몫을 못 채웠으면 검색을 30% 안으로 지켰더라도 "피드 몫 충족"으로 끝낼 수 없다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  const w=makeRun(c,{feed:3,search:1,cycles:1});w.cycles[0].feedPassed=3;
+  fails(w,c,/피드 몫\(7개\)을 채우지 못했는데/);
+  // 두 바퀴를 다 돌았으면 통과 (목표 미달 이유와 비율 미달 이유는 적어야 함)
+  const v=makeRun(c,{feed:3,search:1,cycles:2,stop:'max-cycles'});v.cycles.forEach(x=>{x.feedPassed=1});v.minutes.search=10;v.minutes.other=5;
+  fails(v,c,/피드 몫 미달 이유/);v.ratioShortfallReason='피드에 기준을 넘는 영상이 적었다';ok(v,c);
+});
+test('바퀴 기록: 수 상한, 바퀴마다 적합 비율, 두 번째부터 새로 받기·다시 길들이기',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  let w=makeRun(c,{cycles:2});w.cycles.push(makeCycle(c,3));fails(w,c,/바퀴 수가 설정\(maxCycles\)을 넘음/);
+  w=makeRun(c,{cycles:2});w.cycles[1].fitBefore={sampled:0,fit:0};fails(w,c,/2바퀴: 피드 표본 적합 비율\(fitBefore\) 필요/);
+  w=makeRun(c,{cycles:2});w.cycles[1].refreshed=false;fails(w,c,/2바퀴: 두 번째 바퀴부터는 피드를 새로 받은 뒤/);
+  w=makeRun(c,{cycles:2});Object.assign(w.cycles[1],{trained:false,trainingSkippedReason:'건너뜀',trainingMinutes:0,fitAfter:null});w.minutes.training=20;fails(w,c,/2바퀴: 두 번째 바퀴부터는 다시 길들인 뒤/);
+  w=makeRun(c);w.cycles[0].fitAfter=null;fails(w,c,/길들이기 뒤 피드 표본 적합 비율\(fitAfter\) 필요/);
+  w=makeRun(c);w.cycles[0].feedMinutes=80;w.minutes.feed=80;fails(w,c,/피드 탐색 시간이 최대/);
+  w=makeRun(c);w.cycles[0].n=2;fails(w,c,/바퀴 번호/);
+  w=makeRun(c);w.minutes.feed=10;fails(w,c,/바퀴별 기록의 합과 다름/);
+  w=makeRun(c);w.cyclesRun=2;fails(w,c,/돈 바퀴 수\(cyclesRun\)/);
+  w=makeRun(c);w.mix={feed:8,search:2};fails(w,c,/실제 피드:검색 등록 수/);
+  w=makeRun(c);delete w.feedStop;fails(w,c,/피드 탐색을 끝낸 이유/);
+  w=makeRun(c);delete w.cycles;fails(w,c,/cycles 배열/);
+});
+test('보기 전용 설치: 길들이기 없이 새로 받기·재탐색만, 안내를 보고에 남긴다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:false});
+  let w=makeRun(c,{feed:3,search:4,cycles:2,stop:'max-cycles'});w.cycles.forEach(x=>{x.feedPassed=1});w.minutes.search=15;w.ratioShortfallReason='길들이기를 못 해 피드가 주제를 거의 보여 주지 않았다';
+  ok(w,c);
+  w.viewOnlyNotice='';fails(w,c,/보기 전용 설치는/);
+  w=makeRun(c);w.cycles[0].trained=true;w.cycles[0].trainingMinutes=20;w.cycles[0].fitAfter={sampled:30,fit:10};fails(w,c,/전용 계정이 아닌데 길들이기를 했다고 기록됨/);
+  w=makeRun(c);w.cycles[0].trainingSkippedReason='';fails(w,c,/길들이기를 하지 않은 이유/);
 });
 test('전용 계정이 아닌데 좋아요·끝까지 보기·관심 없음·보강을 했으면 실패',async()=>{
   const c=await makeConfig('tiktok',{dedicated:false});
   for(const k of ['like','watch-to-end','not-interested']){const w=makeRun(c);w.trainingActions[k]=1;fails(w,c,/탐색 전용 계정이 아니면/)}
-  let w=makeRun(c);w.reinforcement.liked=1;fails(w,c,/탐색 전용 계정이 아니면/);
-  w=makeRun(c);w.minutes.training=5;fails(w,c,/탐색 전용 계정이 아니면/);
+  const w=makeRun(c);w.reinforcement.liked=1;fails(w,c,/탐색 전용 계정이 아니면/);
 });
 test('금지된 동작(팔로우 등)이 기록에 있으면 실패',async()=>{
   const c=await makeConfig('tiktok',{dedicated:true});const w=makeRun(c);w.trainingActions.follow=1;
   fails(w,c,/길들이기 동작 기록은/);
 });
-test('로그인 계정이 다르면 아무것도 하지 않고 차단으로 보고해야 한다',async()=>{
+test('리서치용 계정이 아닌 계정으로 로그인돼 있으면 아무것도 하지 않고 로그인을 요청하며 멈춘다',async()=>{
   const c=await makeConfig('tiktok',{dedicated:true});
-  let w=makeRun(c);w.accountCheck={expected:c.research.accountId,observed:'someone.else',ok:false};
+  let w=makeRun(c);w.accountCheck={expected:c.research.accountId,observed:c.account.targetHandle,ok:false};
   fails(w,c,/로그인 계정이 다르면 탐색·길들이기·등록을 하지 않고 멈춘다/);fails(w,c,/로그인 계정이 다르면 차단으로 보고/);
-  w=makeRun(c,{feed:0,search:0,status:'blocked'});
-  Object.assign(w,{accountCheck:{expected:c.research.accountId,observed:'someone.else',ok:false},minutes:{training:0,feed:0,search:0,other:1},trainingActions:{like:0,'watch-to-end':0,'not-interested':0},reinforcement:{watched:0,liked:0},feed:{seen:0,opened:0},search:{queriesRun:[],seen:0},funnel:{collected:0,firstCut:0,qcPass:0},paidCalls:0,failures:[{what:'다른 계정으로 로그인돼 있음',blocking:true}],nextActions:['탐색 계정으로 다시 로그인'],shortfallReason:'계정이 달라 시작하지 않음',lookFirst:''});
-  assert.deepEqual(validateRun(w,c,{final:true}),[]);
-  // 거짓으로 ok 를 적어도 걸린다
+  w=makeRun(c,{feed:0,search:0,status:'blocked',cycles:0});
+  Object.assign(w,{accountCheck:{expected:c.research.accountId,observed:c.account.targetHandle,ok:false},minutes:{training:0,feed:0,search:0,other:1},trainingActions:{like:0,'watch-to-end':0,'not-interested':0},reinforcement:{watched:0,liked:0},feed:{seen:0,opened:0},search:{queriesRun:[],seen:0},funnel:{collected:0,firstCut:0,qcPass:0},paidCalls:0,failures:[{what:'리서치용 계정이 아닌 계정으로 로그인돼 있음',blocking:true}],nextActions:['다른 조치'],shortfallReason:'계정이 달라 시작하지 않음',lookFirst:''});
+  fails(w,c,/"리서치용 계정으로 로그인해 주세요"를 다음 행동으로 요청/);
+  w.nextActions=['리서치용 계정으로 로그인해 주세요'];ok(w,c);
   w.accountCheck.ok=true;fails(w,c,/로그인 계정 확인 기록/);
 });
-test('시간 한도: 피드 최대, 전체 한도',async()=>{
+test('시간 한도: 회차 전체',async()=>{
   const c=await makeConfig('tiktok',{dedicated:true});
-  let w=makeRun(c);w.minutes.feed=75;w.minutes.search=15;w.minutes.other=3;assert.deepEqual(validateRun(w,c,{final:true}),[]);
-  w=makeRun(c);w.minutes.feed=80;fails(w,c,/피드 탐색 시간이 최대/);
-  w=makeRun(c);w.minutes.search=60;fails(w,c,/회차 전체 시간이 한도/);
+  let w=makeRun(c);w.minutes.search=150;w.minutes.other=10;ok(w,c);
+  w=makeRun(c);w.minutes.search=180;fails(w,c,/회차 전체 시간이 한도/);
 });
 test('등록 수: 상한 15, 목표 미달이면 이유 필요',async()=>{
   const c=await makeConfig('tiktok',{dedicated:true});
   let w=makeRun(c,{feed:11,search:5});w.funnel.qcPass=16;fails(w,c,/등록 수가 회차 상한을 넘음/);
-  w=makeRun(c,{feed:3,search:1});assert.deepEqual(validateRun(w,c,{final:true}),[]);
+  w=makeRun(c,{feed:7,search:2});ok(w,c);
   w.shortfallReason='';fails(w,c,/목표\(10개\)에 못 미친 이유/);
+});
+test('분석 한도: 회차 호출 수는 기본 20까지, 같은 영상에 3번 넘게 걸지 않는다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  assert.equal(c.limits.maxPaidAnalyses,20);assert.equal(c.limits.maxAnalyzeAttemptsPerVideo,3);
+  let w=makeRun(c);w.paidCalls=20;ok(w,c);
+  w.paidCalls=21;fails(w,c,/돈이 드는 호출 수가 한도\(maxPaidAnalyses\)를 넘음/);
+  w=makeRun(c);w.registered[0].analyzeAttempts=3;fails(w,c,/분석을 건 횟수\(다시 시도 포함\)의 합 이상/);
+  w.paidCalls=12;ok(w,c);
+  w.registered[0].analyzeAttempts=4;w.paidCalls=13;fails(w,c,/분석을 3번 넘게 걸지 않는다/);
+  w=makeRun(c);delete w.registered[1].analyzeAttempts;fails(w,c,/analyzeAttempts/);
+  w=makeRun(c);w.registered[1].analyzeAttempts=0;fails(w,c,/분석 시도 횟수는 1 이상/);
 });
 test('정상 완료는 모든 등록이 분석·재조회 확인까지 끝나야 한다',async()=>{
   const c=await makeConfig('instagram');
   let w=makeRun(c);w.registered[2].verified=false;fails(w,c,/정상 완료는 등록한 모든 레퍼런스/);
-  w.status='partial';w.nextActions=['R-003 재조회'];assert.deepEqual(validateRun(w,c,{final:true}),[]);
+  w.status='partial';w.nextActions=['R-003 재조회'];ok(w,c);
   w=makeRun(c);w.registered[0].analyzed=false;fails(w,c,/재조회 확인 완료는 분석 완료와 카드 번호/);
   w=makeRun(c);w.status='in-progress';fails(w,c,/정상 완료\/부분\/차단 중 하나/);
-  assert.deepEqual(validateRun(w,c,{final:false}),[]);
+  ok(w,c,{final:false});
 });
 test('같은 영상·같은 크리에이터 두 번 등록, 승인 밖 검색, 기준 미달 점수는 실패',async()=>{
   const c=await makeConfig('instagram');
@@ -60,27 +147,22 @@ test('같은 영상·같은 크리에이터 두 번 등록, 승인 밖 검색, �
   w=makeRun(c);w.search.queriesRun.push('Q9');fails(w,c,/승인 계획에 없는 검색/);
   w=makeRun(c);w.registered[0].score=6;fails(w,c,/점수 미달/);
   w=makeRun(c);w.registered[0].queryId='Q9';fails(w,c,/승인 계획 연결/);
-});
-test('피드 표본 비율(길들이기 전후)과 길들이기 여부가 있어야 한다',async()=>{
-  let c=await makeConfig('tiktok',{dedicated:true});
-  let w=makeRun(c);w.feedFit.after=null;fails(w,c,/길들이기 뒤 피드 표본 적합 비율/);
-  w=makeRun(c);w.feedFit.before={sampled:0,fit:0};fails(w,c,/길들이기 전 피드 표본 적합 비율/);
-  c=await makeConfig('tiktok',{dedicated:false});
-  w=makeRun(c);w.feedFit.trainingSkippedReason='';fails(w,c,/길들이기를 하지 않은 이유/);
-});
-test('돈이 드는 호출 한도, 수집 순서',async()=>{
-  const c=await makeConfig('tiktok');
-  let w=makeRun(c);w.paidCalls=16;fails(w,c,/돈이 드는 호출 수가 한도/);
   w=makeRun(c);w.funnel.firstCut=100;fails(w,c,/수집 ≥ 1차 통과/);
 });
+test('접속 차단으로 피드를 끝냈으면 정상 완료가 아니다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  const w=makeRun(c,{feed:2,search:3,cycles:1,stop:'blocked'});w.cycles[0].feedPassed=2;w.ratioShortfallReason='접속이 막혀 피드를 더 못 봤다';
+  fails(w,c,/접속 차단으로 피드를 끝냈으면/);
+  w.status='partial';w.failures=[{what:'접속 일시 차단',blocking:true}];w.nextActions=['다음 회차에 다시'];ok(w,c);
+});
 test('차단 보고는 막힌 이유와 다음 행동이 있어야 한다',async()=>{
-  const c=await makeConfig('tiktok');const w=makeRun(c,{feed:2,search:0,status:'blocked'});
+  const c=await makeConfig('tiktok',{dedicated:true});const w=makeRun(c,{feed:7,search:0,status:'blocked'});
   fails(w,c,/차단은 막힌 이유와 다음 행동/);
-  w.failures=[{what:'대시보드 로그인 만료',blocking:true}];w.nextActions=['대시보드 재로그인'];
-  assert.deepEqual(validateRun(w,c,{final:true}),[]);
+  w.failures=[{what:'대시보드 로그인 만료',blocking:true}];w.nextActions=['대시보드 재로그인'];ok(w,c);
 });
 test('회차 진행 파일 견본에 필요한 칸이 다 있다',async()=>{
   const t=await readJSON('templates/run-workspace.example.json');
-  for(const k of ['runId','date','platform','status','startedAt','updatedAt','accountCheck','minutes','feedFit','trainingActions','feed','search','funnel','registered','reinforcement','paidCalls','held','planChangeProposals','failures','nextActions','shortfallReason','lookFirst'])assert.ok(k in t,k);
-  assert.equal(t.status,'in-progress');
+  for(const k of ['runId','date','platform','status','startedAt','updatedAt','accountCheck','minutes','cycles','cyclesRun','feedStop','trainingActions','feed','search','funnel','registered','mix','ratioShortfallReason','viewOnlyNotice','reinforcement','paidCalls','held','planChangeProposals','failures','nextActions','shortfallReason','lookFirst'])assert.ok(k in t,k);
+  assert.equal(t.status,'in-progress');assert.ok(!('feedFit' in t));
+  for(const k of ['n','fitBefore','trained','trainingSkippedReason','trainingMinutes','fitAfter','refreshed','feedMinutes','seen','opened','feedPassed'])assert.ok(k in t.cycles[0],k);
 });

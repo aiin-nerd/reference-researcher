@@ -38,7 +38,7 @@ for(const rel of required){
 try{
  const c=JSON.parse(await fs.readFile(path.join(root,'config/account.example.json'),'utf8'));
  errors.push(...validateConfig(c,{allowIncomplete:true}));
- if(c.platform||c.dashboard.url||c.dashboard.preset||c.account.targetHandle||c.research.accountId||c.research.dedicatedAccount||c.research.trainingActions.length||c.operation.routineId||c.operation.packageRoot||c.operation.deviceLabel||c.schedule.time||c.account.profileConfirmed||c.schedule.enabledAfterTest||c.discovery.searchPlan.length||c.discovery.searchRegions.length||c.selection.confirmedAt||c.account.accountAnalysis.observedPostUrls.length)errors.push('배포 견본에 개인 값/완료 표시 금지');
+ if(c.platform||c.dashboard.url||c.dashboard.preset||c.account.targetHandle||c.research.accountId||c.research.dedicatedAccount||c.research.viewOnly.declined||c.research.trainingActions.length||c.operation.routineId||c.operation.packageRoot||c.operation.deviceLabel||c.schedule.time||c.account.profileConfirmed||c.schedule.enabledAfterTest||c.discovery.searchPlan.length||c.discovery.searchRegions.length||c.selection.confirmedAt||c.account.accountAnalysis.observedPostUrls.length)errors.push('배포 견본에 개인 값/완료 표시 금지');
  for(const name of ['account-observations','candidate','run-workspace','search-plan'])JSON.parse(await fs.readFile(path.join(root,'templates',name+'.example.json'),'utf8'));
  const version=(await fs.readFile(path.join(root,'VERSION'),'utf8')).trim();
  if(!/^\d+\.\d+\.\d+$/.test(version))errors.push('VERSION 이 1.2.3 꼴이 아님');

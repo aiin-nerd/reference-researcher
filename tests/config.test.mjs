@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
-import {validateConfig,STANDARD,MARKER} from '../scripts/validate-config.mjs';
+import {validateConfig,configWarnings,STANDARD,MARKER} from '../scripts/validate-config.mjs';
 import {KIT,readJSON,makeConfig} from './helpers.mjs';
 
 const run=(...args)=>spawnSync(process.execPath,args,{cwd:KIT,encoding:'utf8'});
@@ -45,7 +45,7 @@ test('플랫폼과 내 프로필·게시물 주소가 맞아야 한다',async()=
   fails(c,/내 프로필 주소 불일치/);fails(c,/실제 관찰 게시물 원본 주소 필요/);
 });
 test('조회수 기준은 키트 공통값(20만 또는 중앙값 5배)이어야 한다',async()=>{
-  assert.deepEqual({...STANDARD},{minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:115,feedExtendFactor:1.5});
+  assert.deepEqual({...STANDARD},{minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:360,feedExtendFactor:1.5,maxCyclesCap:3,maxPaidCap:40,maxAnalyzeAttemptsCap:3});
   for(const [k,v] of [['minViews',100000],['minVsMedian',1],['viewsRule','both'],['viewsRule',undefined]]){const c=await makeConfig();c.selection[k]=v;fails(c,/조회수 기준은 키트 공통값/)}
   const ex=await readJSON('config/account.example.json');
   assert.equal(ex.selection.minViews,200000);assert.equal(ex.selection.minVsMedian,5);assert.equal(ex.selection.viewsRule,'either');
@@ -62,14 +62,18 @@ test('회차 목표와 등록 상한의 범위',async()=>{
   fails(await set(0,15),/회차 목표는 1 이상/);
   const c=await makeConfig();c.selection.searchRegistrationMax=16;fails(c,/검색 경로 등록 상한/);
 });
-test('시간 한도: 전체 115분 이하, 피드 연장은 기본의 1.5배까지, 길들이기는 한도 안에 포함',async()=>{
+test('시간 한도: 기본 240분·상한 360분, 피드 연장은 기본의 1.5배까지, 한 바퀴 + 남겨 둘 시간은 한도 안',async()=>{
   const ex=await readJSON('config/account.example.json');
-  assert.equal(ex.limits.maxMinutes,115);assert.equal(ex.discovery.feedPolicy.feedMinutes,50);assert.equal(ex.discovery.feedPolicy.feedMinutesMax,75);assert.equal(ex.discovery.feedPolicy.trainingMinutes,20);
-  let c=await makeConfig();c.limits.maxMinutes=116;fails(c,/회차 시간 상한은 1~115분/);
+  assert.equal(ex.limits.maxMinutes,240);assert.equal(ex.limits.reserveMinutes,30);assert.equal(ex.discovery.feedPolicy.maxCycles,2);assert.equal(ex.discovery.feedPolicy.feedMinutes,50);assert.equal(ex.discovery.feedPolicy.feedMinutesMax,75);assert.equal(ex.discovery.feedPolicy.trainingMinutes,20);
+  let c=await makeConfig();c.limits.maxMinutes=361;fails(c,/회차 시간 상한은 1~360분/);
+  c=await makeConfig();c.limits.maxMinutes=360;assert.deepEqual(validateConfig(c),[]);
+  c=await makeConfig();c.discovery.feedPolicy.maxCycles=0;fails(c,/피드 바퀴 수\(maxCycles\)는 1~3/);
+  c=await makeConfig();c.discovery.feedPolicy.maxCycles=4;fails(c,/피드 바퀴 수/);
+  c=await makeConfig();c.discovery.feedPolicy.maxCycles=3;assert.deepEqual(validateConfig(c),[]);
   c=await makeConfig();c.discovery.feedPolicy.feedMinutesMax=76;fails(c,/최대는 기본의 1.5배까지/);
   c=await makeConfig();c.discovery.feedPolicy.feedMinutesMax=40;fails(c,/피드 탐색 시간/);
-  c=await makeConfig('tiktok',{dedicated:true});c.limits.maxMinutes=90;fails(c,/길들이기 \+ 피드 최대 시간이 회차 시간 상한을 넘음/);
-  c=await makeConfig('tiktok',{dedicated:false});c.limits.maxMinutes=90;assert.deepEqual(validateConfig(c),[]);
+  c=await makeConfig('tiktok',{dedicated:true});c.limits.maxMinutes=120;fails(c,/한 바퀴\(길들이기 \+ 피드 최대 시간\) \+ 남겨 둘 시간이 회차 시간 상한을 넘음/);
+  c=await makeConfig('tiktok',{dedicated:false});c.limits.maxMinutes=120;assert.deepEqual(validateConfig(c),[]);
 });
 test('피드:검색 비율은 합계 100, 견본은 70:30',async()=>{
   const ex=await readJSON('config/account.example.json');
@@ -86,6 +90,14 @@ test('전용 계정 규칙: 확인 없이 길들이기 동작을 켜면 실패�
   // 견본(미완성) 검사에서도 같은 규칙
   const ex=await readJSON('config/account.example.json');ex.research.trainingActions=['like'];
   fails(ex,/탐색 전용 계정을 확인하지 않았으면 길들이기/,{allowIncomplete:true});
+  // 전용 계정이 없으면 보기만으로 넘어갈 수 없다 — 거절 기록과 안내 표시가 있어야 한다
+  c=await makeConfig('tiktok');c.research.viewOnly={declined:false,declinedAt:'',ratioWarningShown:false};fails(c,/탐색 전용 계정이 필요함/);
+  c=await makeConfig('tiktok');c.research.viewOnly.ratioWarningShown=false;fails(c,/탐색 전용 계정이 필요함/);
+  c=await makeConfig('tiktok');c.research.viewOnly.declinedAt='';fails(c,/탐색 전용 계정이 필요함/);
+  c=await makeConfig('tiktok');delete c.research.viewOnly;fails(c,/research.viewOnly 칸/);
+  c=await makeConfig('tiktok');assert.deepEqual(validateConfig(c),[]);assert.ok(configWarnings(c).some(x=>/보기 전용 설치/.test(x)));
+  c=await makeConfig('tiktok',{dedicated:true});c.research.viewOnly.declined=true;fails(c,/거절 표시가 함께 있을 수 없음/);
+  assert.equal(ex.research.viewOnly.declined,false);
   // 전용 계정이면 허용
   assert.deepEqual(validateConfig(await makeConfig('tiktok',{dedicated:true})),[]);
   // 전용 계정은 내 실제 계정과 달라야 하고, 확인 시각이 있어야 한다
@@ -117,4 +129,19 @@ test('대시보드는 연결 틀을 써도 실제 확인 표시가 있어야 한
 test('윈도우 절대 경로도 패키지 폴더로 받는다',async()=>{
   const c=await makeConfig();c.operation.packageRoot='D:\\work\\reference-researcher';assert.deepEqual(validateConfig(c),[]);
   c.operation.packageRoot='reference-researcher';fails(c,/절대 경로 필요/);
+});
+test('분석 한도: 기본 20, 0 은 경고, 상한 40',async()=>{
+  const ex=await readJSON('config/account.example.json');
+  assert.equal(ex.limits.maxPaidAnalyses,20);assert.equal(ex.limits.maxAnalyzeAttemptsPerVideo,3);
+  let c=await makeConfig('tiktok',{dedicated:true});assert.deepEqual(configWarnings(c),[]);
+  c.limits.maxPaidAnalyses=0;assert.deepEqual(validateConfig(c),[]);assert.ok(configWarnings(c).some(x=>/한 건도 등록되지 않음/.test(x)));
+  c.limits.maxPaidAnalyses=10;assert.ok(configWarnings(c).some(x=>/상한까지 등록하지 못할 수 있음/.test(x)));
+  c.limits.maxPaidAnalyses=40;assert.deepEqual(validateConfig(c),[]);
+  c.limits.maxPaidAnalyses=41;fails(c,/돈이 드는 호출 상한은 0~40/);
+  c=await makeConfig();c.limits.maxAnalyzeAttemptsPerVideo=4;fails(c,/분석 횟수 상한은 1~3/);
+  c=await makeConfig('tiktok',{dedicated:true});c.limits.maxMinutes=150;assert.deepEqual(validateConfig(c),[]);assert.ok(configWarnings(c).some(x=>/바퀴를 전부 기본 시간으로 돌아도/.test(x)));
+});
+test('검사 명령은 경고를 함께 출력한다',()=>{
+  const r=run('scripts/validate-config.mjs','--example');
+  assert.equal(r.status,0);assert.deepEqual(JSON.parse(r.stdout).warnings,[]);
 });

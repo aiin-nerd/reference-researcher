@@ -4,14 +4,17 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig,TRAINING_ACTIONS} from './validate-config.mjs';
+import {validateConfig,TRAINING_ACTIONS,feedQuota,searchAllowance} from './validate-config.mjs';
 import {text,iso} from './validate-evidence.mjs';
 import {parsePostUrl,isMain} from './platform.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export const RUN_STATUS={'in-progress':'진행 중',complete:'정상 완료',partial:'부분',blocked:'차단'};
+// 피드 탐색을 끝낸 이유
+export const FEED_STOP=['feed-share-met','max-cycles','time-limit','blocked'];
 const count=x=>Number.isInteger(x)&&x>=0;
 const lower=x=>String(x??'').replace(/^@/,'').toLowerCase();
+const share=x=>x&&count(x.sampled)&&count(x.fit)&&x.fit<=x.sampled&&x.sampled>0;
 
 // 등록된 것 중 피드:검색 실제 비율(%)
 export function actualMix(w){
@@ -26,11 +29,12 @@ export function validateRun(w,config,{final=false}={}){
  const need=(ok,msg)=>{if(!ok)errors.push(msg)};
  if(!w||typeof w!=='object')return ['회차 진행 파일은 JSON 객체여야 합니다'];
  const r=config.research, f=config.discovery.feedPolicy, q=config.selection, l=config.limits;
+ const dedicated=r.dedicatedAccount===true, feedOn=config.discovery.feedEnabled===true;
  need(text(w.runId)&&/^\d{4}-\d{2}-\d{2}$/.test(w.date??'')&&iso(w.startedAt)&&iso(w.updatedAt),'runId/날짜/시작·갱신 시각 필요');
  need(w.platform===config.platform,'회차의 플랫폼이 설정과 다름');
  need(Object.keys(RUN_STATUS).includes(w.status),'status 는 in-progress|complete|partial|blocked');
 
- // 계정 확인 — 다른 계정이면 탐색·길들이기·등록 모두 없어야 한다
+ // 계정 확인 — 설정의 탐색(리서치용) 계정이 아니면 탐색·길들이기·등록 모두 없어야 한다
  const ac=w.accountCheck??{};
  need(text(ac.observed)&&lower(ac.expected)===lower(r.accountId)&&typeof ac.ok==='boolean'&&ac.ok===(lower(ac.observed)===lower(r.accountId)),'로그인 계정 확인 기록(accountCheck) 필요; 설정의 탐색 계정과 대조');
  const t=w.trainingActions??{}, used=TRAINING_ACTIONS.filter(k=>(t[k]??0)>0);
@@ -41,35 +45,57 @@ export function validateRun(w,config,{final=false}={}){
  need(['training','feed','search'].every(k=>Number.isFinite(m[k])&&m[k]>=0),'분 기록(training/feed/search) 필요');
  const reg=Array.isArray(w.registered)?w.registered:[];
  need(Array.isArray(w.registered),'registered 배열 필요');
+ const cycles=Array.isArray(w.cycles)?w.cycles:[];
+ need(Array.isArray(w.cycles),'cycles 배열(바퀴별 기록) 필요');
+ for(const k of ['held','planChangeProposals','failures','nextActions'])need(Array.isArray(w[k]),k+' 배열 필요');
+ const nextActions=Array.isArray(w.nextActions)?w.nextActions:[], failures=Array.isArray(w.failures)?w.failures:[];
  if(ac.ok!==true){
-  need(used.length===0&&(re.watched??0)===0&&(re.liked??0)===0&&reg.length===0&&(w.feed?.seen??0)===0,'로그인 계정이 다르면 탐색·길들이기·등록을 하지 않고 멈춘다');
-  if(final)need(w.status==='blocked','로그인 계정이 다르면 차단으로 보고');
+  need(used.length===0&&(re.watched??0)===0&&(re.liked??0)===0&&reg.length===0&&cycles.length===0&&(w.feed?.seen??0)===0,'로그인 계정이 다르면 탐색·길들이기·등록을 하지 않고 멈춘다');
+  if(final){
+   need(w.status==='blocked','로그인 계정이 다르면 차단으로 보고');
+   need(nextActions.some(x=>typeof x==='string'&&x.includes('로그인')),'로그인 계정이 다르면 "리서치용 계정으로 로그인해 주세요"를 다음 행동으로 요청');
+  }
  }
  // 전용 계정 규칙
- if(r.dedicatedAccount!==true)need(used.length===0&&(re.watched??0)===0&&(re.liked??0)===0&&m.training===0,'탐색 전용 계정이 아니면 좋아요·끝까지 보기·관심 없음·등록 뒤 보강을 할 수 없음');
+ if(!dedicated)need(used.length===0&&(re.watched??0)===0&&(re.liked??0)===0&&m.training===0,'탐색 전용 계정이 아니면 좋아요·끝까지 보기·관심 없음·등록 뒤 보강을 할 수 없음');
  else{
   need(used.every(k=>r.trainingActions.includes(k)),'설정에서 허용하지 않은 길들이기 동작');
   if(!r.reinforceAfterRegistration)need((re.watched??0)===0&&(re.liked??0)===0,'설정에서 등록 뒤 보강을 켜지 않았음');
   need((re.watched??0)<=reg.length&&(re.liked??0)<=reg.length,'등록 뒤 보강은 등록한 레퍼런스에만');
  }
- // 시간
- need(m.training<=f.trainingMinutes+1,'길들이기 시간이 설정을 넘음');
- need(m.feed<=f.feedMinutesMax+1,'피드 탐색 시간이 최대(feedMinutesMax)를 넘음');
+
+ // 바퀴 기록: 한 바퀴 = (길들이기) + 피드 새로 받기 + 피드 탐색. 바퀴마다 피드 표본 적합 비율을 다시 잰다.
+ need(cycles.length<=f.maxCycles,'바퀴 수가 설정(maxCycles)을 넘음');
+ let trainSum=0, feedSum=0;
+ cycles.forEach((c,i)=>{
+  const tag=(i+1)+'바퀴: ';
+  if(!c||typeof c!=='object'){errors.push(tag+'바퀴 기록 객체 필요');return}
+  need(c.n===i+1,tag+'바퀴 번호(n)는 1부터 차례로');
+  need(share(c.fitBefore),tag+'피드 표본 적합 비율(fitBefore) 필요');
+  need(typeof c.trained==='boolean',tag+'길들이기 실행 여부 필요');
+  need(Number.isFinite(c.trainingMinutes)&&c.trainingMinutes>=0&&c.trainingMinutes<=f.trainingMinutes+1,tag+'길들이기 시간이 설정을 넘음');
+  need(Number.isFinite(c.feedMinutes)&&c.feedMinutes>=0&&c.feedMinutes<=f.feedMinutesMax+1,tag+'피드 탐색 시간이 최대(feedMinutesMax)를 넘음');
+  need(count(c.seen)&&count(c.opened)&&count(c.feedPassed)&&c.opened<=c.seen&&c.feedPassed<=c.opened,tag+'본 수 ≥ 열어 본 수 ≥ 통과 수');
+  if(c.trained){need(dedicated,tag+'전용 계정이 아닌데 길들이기를 했다고 기록됨');need(share(c.fitAfter),tag+'길들이기 뒤 피드 표본 적합 비율(fitAfter) 필요');need(c.trainingMinutes>0,tag+'길들이기 시간 기록 필요')}
+  else{need(text(c.trainingSkippedReason),tag+'길들이기를 하지 않은 이유 필요');need(c.trainingMinutes===0,tag+'길들이기를 안 했으면 시간은 0')}
+  if(i>0){
+   need(c.refreshed===true,tag+'두 번째 바퀴부터는 피드를 새로 받은 뒤(refreshed) 탐색');
+   if(dedicated)need(c.trained===true,tag+'두 번째 바퀴부터는 다시 길들인 뒤 탐색 (전용 계정)');
+  }
+  trainSum+=Number.isFinite(c.trainingMinutes)?c.trainingMinutes:0;feedSum+=Number.isFinite(c.feedMinutes)?c.feedMinutes:0;
+ });
+ if(cycles.length){
+  need(Math.abs(trainSum-m.training)<=2&&Math.abs(feedSum-m.feed)<=2,'분 기록(training/feed)이 바퀴별 기록의 합과 다름');
+  need(count(w.feed?.seen??0)&&w.feed.seen===cycles.reduce((n,c)=>n+(count(c?.seen)?c.seen:0),0),'피드에서 본 수가 바퀴별 기록의 합과 다름');
+ }else need(m.training===0&&m.feed===0,'바퀴 기록 없이 길들이기·피드 시간이 있음');
  need(m.training+m.feed+m.search+(Number.isFinite(m.other)?m.other:0)<=l.maxMinutes+2,'회차 전체 시간이 한도(maxMinutes)를 넘음');
- // 피드 표본
- const ff=w.feedFit??{}, share=x=>x&&count(x.sampled)&&count(x.fit)&&x.fit<=x.sampled;
- if(config.discovery.feedEnabled&&ac.ok===true&&((w.feed?.seen??0)>0||final&&w.status==='complete')){
-  need(share(ff.before)&&ff.before.sampled>0,'길들이기 전 피드 표본 적합 비율 필요');
-  need(typeof ff.trainingDone==='boolean','길들이기 실행 여부 필요');
-  if(ff.trainingDone){need(r.dedicatedAccount===true&&share(ff.after)&&ff.after.sampled>0,'길들이기 뒤 피드 표본 적합 비율 필요');}
-  else need(text(ff.trainingSkippedReason),'길들이기를 하지 않은 이유 필요');
- }
  need(count(w.feed?.seen??0)&&count(w.feed?.opened??0)&&count(w.search?.seen??0)&&Array.isArray(w.search?.queriesRun??[]),'피드/검색 본 수 형식');
  const planQueries=config.discovery.searchPlan.map(p=>p.id);
  need((w.search?.queriesRun??[]).every(id=>planQueries.includes(id)),'승인 계획에 없는 검색을 실행함');
  const fn=w.funnel??{};
  need(count(fn.collected)&&count(fn.firstCut)&&count(fn.qcPass)&&fn.firstCut<=fn.collected&&fn.qcPass<=fn.firstCut&&reg.length<=fn.qcPass,'수집 ≥ 1차 통과 ≥ 확인 통과 ≥ 등록 순서가 맞아야 함');
  need(fn.collected<=l.maxUniqueVideos,'수집 수가 한도를 넘음');
+
  // 등록 목록
  need(reg.length<=q.maxPerRun,'등록 수가 회차 상한을 넘음');
  need(reg.filter(x=>x?.source==='search').length<=q.searchRegistrationMax,'검색 경로 등록이 상한을 넘음');
@@ -85,20 +111,50 @@ export function validateRun(w,config,{final=false}={}){
   need(x.ratio===null||Number.isFinite(x.ratio)&&x.ratio>=0,'등록 항목 배율(조회수÷중앙값, 못 쟀으면 null)');
   need(text(x.reason),'등록 항목 한 줄 이유 필요');
   need(typeof x.analyzed==='boolean'&&typeof x.verified==='boolean','등록 항목의 분석/재조회 확인 여부 필요');
+  need(count(x.analyzeAttempts)&&x.analyzeAttempts<=l.maxAnalyzeAttemptsPerVideo,'같은 영상에 분석을 '+l.maxAnalyzeAttemptsPerVideo+'번 넘게 걸지 않는다 (analyzeAttempts)');
+  if(x.analyzed)need(x.analyzeAttempts>=1,'분석이 끝났으면 분석 시도 횟수는 1 이상');
   if(x.verified)need(x.analyzed===true&&text(x.cardNo),'재조회 확인 완료는 분석 완료와 카드 번호가 있어야 함');
  }
- need(count(w.paidCalls??0)&&(w.paidCalls??0)<=l.maxPaidAnalyses,'돈이 드는 호출 수가 한도를 넘음');
- for(const k of ['held','planChangeProposals','failures','nextActions'])need(Array.isArray(w[k]),k+' 배열 필요');
+ need((w.paidCalls??0)>=reg.reduce((n,x)=>n+(count(x?.analyzeAttempts)?x.analyzeAttempts:0),0),'돈이 드는 호출 수(paidCalls)는 분석을 건 횟수(다시 시도 포함)의 합 이상이어야 함');
+ need(count(w.paidCalls??0)&&(w.paidCalls??0)<=l.maxPaidAnalyses,'돈이 드는 호출 수가 한도(maxPaidAnalyses)를 넘음 — 넘기려 하면 멈추고 보고');
+
+ // 피드 70 : 검색 30
+ const mix=actualMix(w), total=mix.feed+mix.search;
+ const quota=feedQuota(q.goalMin,f), allowed=searchAllowance(total,f);
+ const stop=w.feedStop??{};
+ const cyclesUsedUp=cycles.length>=f.maxCycles;
+ // 다음 바퀴를 돌 시간이 정말 없었는지: 지금까지 쓴 길들이기+피드 시간 + 다음 바퀴 기본 시간 + 남겨 둘 시간 > 한도
+ const noTimeLeft=m.training+m.feed+(dedicated?f.trainingMinutes:0)+f.feedMinutes+l.reserveMinutes>l.maxMinutes;
+ if(feedOn&&ac.ok===true&&(cycles.length>0||final)){
+  need(FEED_STOP.includes(stop.reason),'피드 탐색을 끝낸 이유(feedStop.reason: feed-share-met|max-cycles|time-limit|blocked) 필요');
+  const passedSum=cycles.reduce((n,c)=>n+(count(c?.feedPassed)?c.feedPassed:0),0);
+  if(stop.reason==='feed-share-met')need(mix.feed>=quota||passedSum>=quota||reg.length>=q.maxPerRun&&mix.search<=allowed,'피드 몫('+quota+'개)을 채우지 못했는데 "피드 몫 충족"으로 끝냄 — 다시 길들이고 피드를 새로 받아 더 돌아야 함');
+  if(stop.reason==='max-cycles')need(cyclesUsedUp,'바퀴를 다 쓰지 않았는데 "바퀴 소진"으로 끝냄');
+  if(stop.reason==='time-limit')need(noTimeLeft,'다음 바퀴를 돌 시간이 남았는데 "시간 한도"로 끝냄');
+  if(stop.reason==='blocked')need(w.status!=='complete'&&failures.length>0,'접속 차단으로 피드를 끝냈으면 정상 완료가 아니고 실패 기록이 있어야 함');
+  const exhausted=stop.reason==='max-cycles'&&cyclesUsedUp||stop.reason==='time-limit'&&noTimeLeft||stop.reason==='blocked'&&w.status!=='complete';
+  if(mix.search>allowed){
+   need(exhausted,'피드 몫이 모자란데 바퀴를 다 쓰지 않고 검색으로 메움 — 검색은 전체의 '+f.searchSharePercent+'%('+allowed+'개)까지, 그 이상은 바퀴를 다 쓴 뒤에만');
+   need(text(w.ratioShortfallReason),'비율 미달 이유(ratioShortfallReason) 필요');
+  }
+  if(final){
+   need(w.mix&&w.mix.feed===mix.feed&&w.mix.search===mix.search,'실제 피드:검색 등록 수(mix.feed / mix.search)를 등록 목록과 같게 기록해야 함');
+   need(w.cyclesRun===cycles.length,'돈 바퀴 수(cyclesRun)를 바퀴 기록과 같게 적어야 함');
+   if(w.status==='complete')need(cycles.length>0,'정상 완료는 피드 바퀴 기록이 있어야 함');
+   if(mix.feed<quota&&stop.reason!=='feed-share-met')need(text(w.ratioShortfallReason),'피드 몫 미달 이유(ratioShortfallReason) 필요');
+  }
+ }
  if(final){
   need(w.status!=='in-progress','최종 보고에는 정상 완료/부분/차단 중 하나');
+  if(!dedicated)need(text(w.viewOnlyNotice),'보기 전용 설치는 "전용 계정을 쓰지 않아 비율을 지키기 어렵다"는 안내(viewOnlyNotice)를 보고에 남겨야 함');
   if(reg.length<q.goalMin)need(text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 기준을 낮춰 채우지 않는다');
   if(reg.length>0)need(text(w.lookFirst)&&reg.some(x=>x.cardNo===w.lookFirst||x.videoId===w.lookFirst),'먼저 볼 1개(등록 목록의 카드 번호 또는 영상 ID) 필요');
   if(w.status==='complete'){
    need(ac.ok===true&&reg.length>0&&reg.every(x=>x.analyzed&&x.verified),'정상 완료는 등록한 모든 레퍼런스가 분석·재조회 확인까지 끝나야 함');
-   need(w.failures.length===0||w.failures.every(x=>x&&x.blocking!==true),'회차를 멈춘 실패가 있으면 정상 완료가 아님');
+   need(failures.length===0||failures.every(x=>x&&x.blocking!==true),'회차를 멈춘 실패가 있으면 정상 완료가 아님');
   }
-  if(w.status==='blocked')need(w.failures.length>0&&w.nextActions.length>0,'차단은 막힌 이유와 다음 행동 필요');
-  if(w.status==='partial')need(w.nextActions.length>0,'부분 완료는 남은 일 필요');
+  if(w.status==='blocked')need(failures.length>0&&nextActions.length>0,'차단은 막힌 이유와 다음 행동 필요');
+  if(w.status==='partial')need(nextActions.length>0,'부분 완료는 남은 일 필요');
  }
  return errors;
 }
@@ -113,6 +169,6 @@ if(isMain(import.meta.url)){
   const final=process.argv.includes('--final');
   const errors=validateRun(w,config,{final});
   if(errors.length){console.error(errors.join('\n'));process.exitCode=1}
-  else console.log(JSON.stringify({valid:true,final,status:RUN_STATUS[w.status],mix:actualMix(w),note:'기록의 앞뒤가 맞는지만 봄. 기록이 사실인지는 직접 확인해야 함'},null,2));
+  else console.log(JSON.stringify({valid:true,final,status:RUN_STATUS[w.status],mix:actualMix(w),cyclesRun:Array.isArray(w.cycles)?w.cycles.length:0,note:'기록의 앞뒤가 맞는지만 봄. 기록이 사실인지는 직접 확인해야 함'},null,2));
  }catch(e){console.error(e.message);process.exitCode=1}
 }

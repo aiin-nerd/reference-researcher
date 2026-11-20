@@ -10,7 +10,10 @@ import {PLATFORMS,HANDLE,profileUrlMatches,parsePostUrl,isMain} from './platform
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // 키트 공통 기준 — 설치 때 바꾸지 않는다. 바꾸려면 키트 판을 올린다.
-export const STANDARD=Object.freeze({minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:115,feedExtendFactor:1.5});
+export const STANDARD=Object.freeze({minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:360,feedExtendFactor:1.5,maxCyclesCap:3,maxPaidCap:40,maxAnalyzeAttemptsCap:3});
+// 피드 몫: 등록 n개 중 피드에서 나와야 하는 수(올림)와 검색으로 채울 수 있는 수(올림)
+export const feedQuota=(n,feedPolicy)=>Math.ceil(n*feedPolicy.feedSharePercent/100);
+export const searchAllowance=(n,feedPolicy)=>Math.ceil(n*feedPolicy.searchSharePercent/100);
 // 전용 계정에서만 허용되는 길들이기 동작. 이 밖의 동작(팔로우·댓글·DM·저장·공유·게시)은 어떤 경우에도 금지.
 export const TRAINING_ACTIONS=Object.freeze(['like','watch-to-end','not-interested']);
 export const MARKER='reference-research/v1';
@@ -73,6 +76,11 @@ export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) 
  // 이 규칙은 견본·미완성 설정에도 그대로 적용한다
  if(r.dedicatedAccount!==true)need(Array.isArray(r.trainingActions)&&r.trainingActions.length===0&&r.reinforceAfterRegistration!==true,'탐색 전용 계정을 확인하지 않았으면 길들이기(좋아요·끝까지 보기·관심 없음·등록 뒤 보강)를 켤 수 없음');
  filled(r.accountId,x=>str(x)&&HANDLE.test(x),'탐색에 쓰는 로그인 계정 아이디 형식');
+ const vo=obj(r.viewOnly)?r.viewOnly:{};
+ need(obj(r.viewOnly)&&typeof vo.declined==='boolean'&&typeof vo.declinedAt==='string'&&typeof vo.ratioWarningShown==='boolean','research.viewOnly 칸(전용 계정을 거절했는지 기록) 필요');
+ if(r.dedicatedAccount===true)need(vo.declined===false,'전용 계정을 쓰면서 거절 표시가 함께 있을 수 없음');
+ // 전용 계정이 없으면 "보기만"으로 넘어가지 않는다. 사용자가 끝내 거절한 경우에만 그 선택과 안내 사실을 남기고 보기 전용으로 둔다.
+ if(!allowIncomplete&&r.dedicatedAccount!==true)need(vo.declined===true&&iso(vo.declinedAt)&&vo.ratioWarningShown===true,'탐색 전용 계정이 필요함. 사용자가 끝내 거절했을 때만 research.viewOnly 에 거절 시각과 "비율을 지키기 어렵다"는 안내를 했다는 표시를 남기고 보기 전용으로 설치');
  if(r.dedicatedAccount===true){
    need(str(r.accountId)&&HANDLE.test(r.accountId)&&iso(r.confirmedAt),'전용 계정 아이디와 사용자 확인 시각 필요');
    need(!str(s.targetHandle)||!str(r.accountId)||r.accountId.toLowerCase()!==s.targetHandle.toLowerCase(),'전용 계정은 내 실제 계정과 달라야 함');
@@ -103,6 +111,7 @@ export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) 
  need(num(f.skipWithinSeconds,1,5),'안 맞는 영상 넘기는 시간(초) 1~5');
  need(integer(f.openMinLikes,0),'피드에서 열어 볼 최소 좋아요 0 이상 정수');
  need(integer(f.sampleTargetMin,1)&&integer(f.sampleTargetMax,f.sampleTargetMin??1),'피드 표본 목표 범위');
+need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)는 1~'+STANDARD.maxCyclesCap);
  need(integer(f.feedMinutes,1)&&integer(f.feedMinutesMax,f.feedMinutes??1)&&f.feedMinutesMax<=Math.round(f.feedMinutes*STANDARD.feedExtendFactor),'피드 탐색 시간: 기본값 이상, 최대는 기본의 1.5배까지');
 
  // ── 선별 기준
@@ -119,9 +128,11 @@ export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) 
  // ── 한도
  need(integer(l.maxMinutes,1,STANDARD.maxMinutesCap),'회차 시간 상한은 1~'+STANDARD.maxMinutesCap+'분');
  for(const k of ['maxUniqueVideos','maxRounds','maxConsecutiveNoNew'])need(integer(l[k],1),k+' 양의 정수');
- need(integer(l.maxPaidAnalyses,0),'돈이 드는 호출 상한 0 이상 정수');
- need(l.maxUniqueVideos>=f.sampleTargetMax,'수집 상한은 피드 표본 목표 이상');
- need((d.feedEnabled===false?0:f.feedMinutesMax)+(r.dedicatedAccount===true?f.trainingMinutes:0)<=l.maxMinutes,'길들이기 + 피드 최대 시간이 회차 시간 상한을 넘음');
+ need(integer(l.maxPaidAnalyses,0,STANDARD.maxPaidCap),'돈이 드는 호출 상한은 0~'+STANDARD.maxPaidCap+' (0 이면 등록·분석을 하지 않음)');
+ need(integer(l.maxAnalyzeAttemptsPerVideo,1,STANDARD.maxAnalyzeAttemptsCap),'같은 영상에 거는 분석 횟수 상한은 1~'+STANDARD.maxAnalyzeAttemptsCap);
+ need(integer(l.reserveMinutes,0,120),'검색·등록용으로 남겨 둘 시간(reserveMinutes) 0~120분');
+ need(l.maxUniqueVideos>=f.sampleTargetMax*(integer(f.maxCycles,1)?f.maxCycles:1),'수집 상한(maxUniqueVideos)은 피드 표본 목표 × 바퀴 수 이상');
+ need((d.feedEnabled===false?0:f.feedMinutesMax)+(r.dedicatedAccount===true?f.trainingMinutes:0)+(integer(l.reserveMinutes,0)?l.reserveMinutes:0)<=l.maxMinutes,'한 바퀴(길들이기 + 피드 최대 시간) + 남겨 둘 시간이 회차 시간 상한을 넘음');
 
  // ── 대시보드
  for(const k of ['fieldMap','duplicateCheck','registration','analysis','verification','firstRun'])need(obj(b[k]),'dashboard.'+k+' 객체 필요');
@@ -171,6 +182,16 @@ export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) 
  return e;
 }
 
+// 오류는 아니지만 알려야 하는 것
+export function configWarnings(c){
+ const w=[];
+ if(c?.limits?.maxPaidAnalyses===0)w.push('limits.maxPaidAnalyses 가 0 — 돈이 드는 등록·분석을 하지 않으므로 한 건도 등록되지 않음');
+ else if(Number.isInteger(c?.limits?.maxPaidAnalyses)&&Number.isInteger(c?.selection?.maxPerRun)&&c.limits.maxPaidAnalyses<c.selection.maxPerRun)w.push('limits.maxPaidAnalyses 가 회차 등록 상한보다 작음 — 상한까지 등록하지 못할 수 있음');
+ if(c?.research?.dedicatedAccount!==true&&c?.research?.viewOnly?.declined===true)w.push('보기 전용 설치 — 길들이기를 못 해 피드 70 : 검색 30 을 지키기 어려움');
+ if(c?.discovery?.feedPolicy&&c?.limits&&Number.isInteger(c.discovery.feedPolicy.maxCycles)){const f=c.discovery.feedPolicy;const one=(c.research?.dedicatedAccount===true?f.trainingMinutes:0)+f.feedMinutes;if(one*f.maxCycles+(c.limits.reserveMinutes??0)>c.limits.maxMinutes)w.push('바퀴를 전부 기본 시간으로 돌아도 회차 시간 상한을 넘음 — 시간이 모자라면 바퀴를 덜 돌고 그 사실을 보고함');}
+ return w;
+}
+
 if(isMain(import.meta.url)){
  try {
    const args=process.argv.slice(2);
@@ -183,6 +204,6 @@ if(isMain(import.meta.url)){
    const errors=validateConfig(c,{allowIncomplete:example,requireReady:ready});
    if(!example)errors.push(...await validateEvidence(c,root));
    if(errors.length){console.error(errors.join('\n'));process.exitCode=1}
-   else console.log(JSON.stringify({valid:true,example,readyChecked:ready,note:'구조 검사만 통과. 실제 사이트 확인은 따로 해야 함'},null,2));
+   else console.log(JSON.stringify({valid:true,example,readyChecked:ready,warnings:configWarnings(c),note:'구조 검사만 통과. 실제 사이트 확인은 따로 해야 함'},null,2));
  } catch(err){console.error(err.message);process.exitCode=1}
 }
