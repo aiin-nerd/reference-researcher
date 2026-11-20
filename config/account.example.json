@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 6,
+  "installationMarker": "reference-research/v1",
+  "platform": "",
+  "account": {
+    "targetHandle": "",
+    "channelBrief": "",
+    "audience": "",
+    "topics": [],
+    "language": "ko",
+    "pillars": [
+      {
+        "name": "",
+        "targetPercent": 0
+      }
+    ],
+    "avoid": [],
+    "profileConfirmed": false,
+    "strategy": {
+      "goal": "",
+      "desiredDirection": "",
+      "keep": [],
+      "change": [],
+      "doNotPursue": [],
+      "successSignals": [],
+      "confirmedAt": "",
+      "revision": ""
+    },
+    "accountAnalysis": {
+      "status": "pending",
+      "accountHandle": "",
+      "profileUrl": "",
+      "checkedAt": "",
+      "reportPath": "analysis/account-profile.md",
+      "observedPostUrls": [],
+      "sampleSize": 0,
+      "limitations": [],
+      "observationsPath": "analysis/account-observations.json",
+      "reportSHA256": "",
+      "observationsSHA256": "",
+      "limitedConfirmedAt": ""
+    }
+  },
+  "research": {
+    "dedicatedAccount": false,
+    "accountId": "",
+    "confirmedAt": "",
+    "trainingActions": [],
+    "reinforceAfterRegistration": false,
+    "requests": {
+      "parallel": false,
+      "minSpacingSeconds": 1,
+      "maxSpacingSeconds": 2
+    },
+    "measured": {
+      "loginCheck": "",
+      "videoDetail": "",
+      "subtitles": "",
+      "profileGrid": "",
+      "notInterested": "",
+      "measuredAt": ""
+    }
+  },
+  "discovery": {
+    "mode": "feed-then-approved-search",
+    "feedEnabled": true,
+    "searchEnabled": true,
+    "searchRegions": [],
+    "seedHandles": [],
+    "searchKeywords": [],
+    "sourceHandlesToExclude": [],
+    "recentDaysPreferred": 90,
+    "feedPolicy": {
+      "feedSharePercent": 70,
+      "searchSharePercent": 30,
+      "fitSampleSize": 30,
+      "fitThresholdPercent": 50,
+      "fitMinFirstCutCandidates": 1,
+      "trainingMinutes": 20,
+      "skipWithinSeconds": 2,
+      "openMinLikes": 3000,
+      "sampleTargetMin": 150,
+      "sampleTargetMax": 200,
+      "feedMinutes": 50,
+      "feedMinutesMax": 75
+    },
+    "searchPlan": [],
+    "planConfirmedAt": "",
+    "planSHA256": ""
+  },
+  "selection": {
+    "firstCutMinLikes": 3000,
+    "firstCutMinComments": 500,
+    "minViews": 200000,
+    "minVsMedian": 5,
+    "viewsRule": "either",
+    "missingViewsMinLikes": 5000,
+    "minScore": 7,
+    "goalMin": 10,
+    "maxPerRun": 15,
+    "searchRegistrationMax": 15,
+    "onePerCreatorPerRun": true,
+    "verifyFullVideoAndFinalCTA": true,
+    "exclusionRules": [],
+    "confirmedAt": ""
+  },
+  "dashboard": {
+    "kind": "unverified",
+    "preset": "",
+    "url": "",
+    "destinationMenu": "",
+    "destinationArea": "",
+    "ownerConfirmed": false,
+    "loginConfirmed": false,
+    "fieldMap": {
+      "cardId": "",
+      "sourceUrl": "",
+      "sourceHandle": "",
+      "analysisResult": "",
+      "discoveryPath": "",
+      "status": ""
+    },
+    "duplicateCheck": {
+      "method": "unverified",
+      "lookup": "",
+      "keyField": "",
+      "scopeConfirmed": false
+    },
+    "registration": {
+      "method": "unverified",
+      "target": "",
+      "requiredFields": [],
+      "mappingConfirmed": false
+    },
+    "analysis": {
+      "method": "unverified",
+      "target": ""
+    },
+    "verification": {
+      "method": "unverified",
+      "target": "",
+      "duplicateExpected": 1
+    },
+    "writeAdapterConfirmed": false,
+    "checkedAt": "",
+    "firstRun": {
+      "sourceUrl": "",
+      "cardId": "",
+      "checkedAt": "",
+      "registeredByThisInstall": false,
+      "analysisConfirmed": false,
+      "uniqueCount": 0
+    }
+  },
+  "schedule": {
+    "time": "",
+    "timeZone": "Asia/Seoul",
+    "enabledAfterTest": false
+  },
+  "operation": {
+    "status": "not-installed",
+    "routineName": "레퍼런스 리서처",
+    "routineId": "",
+    "modelPreference": "",
+    "reportHubEnabled": false,
+    "packageRoot": "",
+    "deviceLabel": "",
+    "nodeCommand": ""
+  },
+  "limits": {
+    "maxMinutes": 115,
+    "maxUniqueVideos": 300,
+    "maxRounds": 5,
+    "maxConsecutiveNoNew": 2,
+    "maxPaidAnalyses": 0
+  },
+  "integrations": {
+    "supabase": {
+      "status": "unchecked",
+      "requiredForWorkflow": false,
+      "projectRef": "",
+      "scope": "",
+      "checkedAt": "",
+      "evidence": "",
+      "nextAction": ""
+    },
+    "vercel": {
+      "status": "unchecked",
+      "requiredForWorkflow": false,
+      "projectRef": "",
+      "scope": "",
+      "checkedAt": "",
+      "evidence": "",
+      "nextAction": ""
+    }
+  }
+}

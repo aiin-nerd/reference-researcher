@@ -1,0 +1,34 @@
+{
+  "platform": "",
+  "accountHandle": "",
+  "dashboardUrl": "",
+  "strategyRevision": "",
+  "checkedAt": "",
+  "posts": [],
+  "surfaces": {
+    "profile": {
+      "status": "unchecked",
+      "url": "",
+      "checkedAt": "",
+      "notes": ""
+    },
+    "highlights": {
+      "status": "unchecked",
+      "url": "",
+      "checkedAt": "",
+      "notes": "인스타그램만. 틱톡이면 이 칸을 지운다"
+    },
+    "playlists": {
+      "status": "unchecked",
+      "url": "",
+      "checkedAt": "",
+      "notes": "틱톡만(재생목록). 인스타그램이면 이 칸을 지운다"
+    },
+    "pinned": {
+      "status": "unchecked",
+      "url": "",
+      "checkedAt": "",
+      "notes": ""
+    }
+  }
+}

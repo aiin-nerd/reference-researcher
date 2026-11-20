@@ -1,0 +1,86 @@
+{
+  "runId": "YYYY-MM-DD-run-1",
+  "platform": "instagram",
+  "source": "feed",
+  "region": "KR",
+  "videoId": "EXAMPLE1234",
+  "account": "example.creator",
+  "url": "https://www.instagram.com/reel/EXAMPLE1234/",
+  "postedAt": "2026-11-01T00:00:00.000Z",
+  "olderThanPreferredReason": "",
+  "views": 240000,
+  "medianViews": 50000,
+  "medianUnverifiedReason": "",
+  "viewsUnverifiedReason": "",
+  "likes": 5000,
+  "comments": 800,
+  "caption": "원본 영상의 실제 캡션을 보고 적는다",
+  "score": 7,
+  "scoreBreakdown": {
+    "channelFit": 3,
+    "reproducible": 2,
+    "viral": 1,
+    "format": 1,
+    "pillarGap": 0
+  },
+  "pillar": "설정에 있는 콘텐츠 기둥 이름",
+  "qc": {
+    "opening": "첫 장면/첫 말 — 실제로 본 것",
+    "middle": "중간 전개 — 실제로 본 것",
+    "ending": "마지막 장면/마지막 말 — 실제로 본 것",
+    "result": "영상이 보여 주는 결과나 메시지",
+    "ctaDestination": "마지막 행동 유도가 어디로 이어지는지 (댓글 무료 자료, 유료 상품, 프로필 링크 등)"
+  },
+  "recommendation": "내 계정에 맞는 이유와 실제로 잰 배율 한 줄",
+  "dashboardNote": "피드 · Q1 · 기둥 이름 · 7점 · 4.8배 · 첫 3초 질문 훅을 내 주제로 바꿔 쓰기",
+  "fit": {
+    "strategyRevision": "",
+    "topic": "연결한 검색 계획 줄의 topic 과 같은 값",
+    "audience": "내 시청자의 어떤 문제를 풀어 주는지",
+    "pillar": "설정에 있는 콘텐츠 기둥 이름",
+    "direction": "확정한 앞으로의 방향을 어떻게 강화하는지",
+    "exclusionsClear": false,
+    "adaptation": "내 계정에서 구체적으로 어떻게 바꿔 쓸지",
+    "decision": "hold",
+    "queryId": "",
+    "planSHA256": ""
+  },
+  "evidence": {
+    "sourceUrl": "",
+    "observations": [
+      {
+        "id": "",
+        "section": "opening",
+        "locator": "",
+        "text": ""
+      },
+      {
+        "id": "",
+        "section": "middle",
+        "locator": "",
+        "text": ""
+      },
+      {
+        "id": "",
+        "section": "ending",
+        "locator": "",
+        "text": ""
+      }
+    ]
+  },
+  "review": {
+    "mode": "",
+    "verdict": "hold",
+    "subjectSHA256": "",
+    "checkedAt": "",
+    "actualTopic": "",
+    "audienceProblem": "",
+    "directionReason": "",
+    "counterargument": "",
+    "resolution": "",
+    "evidenceRefs": [],
+    "semanticFit": "피드 후보만: 실제로 본 영상 내용이 연결한 계획 줄의 주제·시청자 문제와 왜 같은 뜻인지 (낱말이 아니라 뜻으로)",
+    "semanticFitRefs": [],
+    "exclusionChecks": []
+  }
+}

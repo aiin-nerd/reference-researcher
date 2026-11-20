@@ -1,0 +1,19 @@
+# 이 PC 에만 남는 것 — 사용자의 답·설정·분석·후보·기록
+config/account.json
+config/account.json.*
+analysis/
+candidates/
+backups/
+logs/runs.md
+logs/*.json
+**/package-location.json
+
+# 비밀값·임시 파일
+.env
+.env.*
+*.secret
+*.key
+*.zip
+*.tmp
+node_modules/
+.DS_Store

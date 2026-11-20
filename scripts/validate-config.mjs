@@ -1,0 +1,188 @@
+// 설정(config/account.json)의 모양과 규칙을 본다. 사이트에는 아무것도 쓰지 않는다.
+//   node scripts/validate-config.mjs            내 설정 검사
+//   node scripts/validate-config.mjs --ready    예약을 켜도 되는지까지 검사
+//   node scripts/validate-config.mjs --example  배포 견본 검사
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {validatePlan,validateEvidence,iso} from './validate-evidence.mjs';
+import {PLATFORMS,HANDLE,profileUrlMatches,parsePostUrl,isMain} from './platform.mjs';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+// 키트 공통 기준 — 설치 때 바꾸지 않는다. 바꾸려면 키트 판을 올린다.
+export const STANDARD=Object.freeze({minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:115,feedExtendFactor:1.5});
+// 전용 계정에서만 허용되는 길들이기 동작. 이 밖의 동작(팔로우·댓글·DM·저장·공유·게시)은 어떤 경우에도 금지.
+export const TRAINING_ACTIONS=Object.freeze(['like','watch-to-end','not-interested']);
+export const MARKER='reference-research/v1';
+
+const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const str=x=>typeof x==='string'&&x.trim().length>0;
+const arr=x=>Array.isArray(x)&&x.every(str);
+const num=(x,min,max=Infinity)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
+const integer=(x,min,max=Infinity)=>Number.isInteger(x)&&num(x,min,max);
+function safeURL(x) {
+  if(!str(x)) return false;
+  try { const u=new URL(x);
+    return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&
+      !/(?:token|secret|password|api[-_]?key|authorization|signature|credential|session|access[-_]?key)\s*=/i.test(u.search+u.hash);
+  } catch {return false}
+}
+
+export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) {
+ const e=[];const need=(x,m)=>{if(!x)e.push(m)};
+ if(!obj(c))return ['설정은 JSON 객체여야 합니다'];
+ need(c.schemaVersion===6,'schemaVersion 6 필요; 옛 설정은 그대로 두고 새 칸을 실제 확인으로 채운다');
+ need(c.installationMarker===MARKER,'설치 표지 오류 ('+MARKER+')');
+ need(allowIncomplete&&c.platform===''||PLATFORMS.includes(c.platform),'platform 은 instagram 또는 tiktok');
+ for(const k of ['account','research','discovery','selection','dashboard','schedule','operation','limits']) need(obj(c[k]),k+' 객체 필요');
+ const s=obj(c.account)?c.account:{},r=obj(c.research)?c.research:{},d=obj(c.discovery)?c.discovery:{},q=obj(c.selection)?c.selection:{},b=obj(c.dashboard)?c.dashboard:{},t=obj(c.schedule)?c.schedule:{},o=obj(c.operation)?c.operation:{},l=obj(c.limits)?c.limits:{};
+ const filled=(x,test,msg)=>need(allowIncomplete&&(x===''||x===undefined)||test(x),msg);
+ const platform=PLATFORMS.includes(c.platform)?c.platform:null;
+
+ // ── 내 계정
+ filled(s.targetHandle,x=>str(x)&&HANDLE.test(x),'내 계정 아이디 형식');
+ filled(s.channelBrief,str,'채널 설명 필요');filled(s.audience,str,'대상 시청자 필요');
+ need(arr(s.topics)&&(allowIncomplete||s.topics.length>0),'주제 문자열 배열 필요');
+ need(arr(s.avoid),'제외 주제 문자열 배열 필요');
+ need(typeof s.profileConfirmed==='boolean'&&(allowIncomplete||s.profileConfirmed),'사용자의 채널 기준 확인 필요');
+ const strategy=obj(s.strategy)?s.strategy:{}, analysis=obj(s.accountAnalysis)?s.accountAnalysis:{};
+ need(obj(s.strategy)&&obj(s.accountAnalysis),'내 계정 분석과 방향 설정 객체 필요');
+ need(['pending','complete','limited'].includes(analysis.status),'계정 분석 상태 오류');
+ need(arr(analysis.observedPostUrls)&&integer(analysis.sampleSize,0),'계정 분석 표본 형식');
+ need(arr(analysis.limitations),'계정 분석 한계 배열');
+ for(const k of ['keep','change','doNotPursue','successSignals'])need(arr(strategy[k]),'전략 '+k+' 문자열 배열 필요');
+ if(!allowIncomplete&&platform) {
+   need(str(strategy.goal)&&str(strategy.desiredDirection)&&str(strategy.revision)&&iso(strategy.confirmedAt),'사용자가 확인한 목표·앞으로의 방향·버전·시각 필요');
+   need(strategy.successSignals?.length>0,'방향 달성 판단 지표 필요');
+   need(['complete','limited'].includes(analysis.status),'내 계정 분석 미완료');
+   need(typeof analysis.accountHandle==='string'&&analysis.accountHandle.toLowerCase()===s.targetHandle?.toLowerCase(),'분석 계정과 내 계정 불일치');
+   need(profileUrlMatches(platform,analysis.profileUrl,s.targetHandle),'내 프로필 주소 불일치');
+   need(iso(analysis.checkedAt)&&analysis.reportPath==='analysis/account-profile.md','계정 분석 시각/보고서 경로 필요');
+   need(Array.isArray(analysis.observedPostUrls)&&analysis.sampleSize===analysis.observedPostUrls.length&&new Set(analysis.observedPostUrls).size===analysis.sampleSize,'관찰 주소 수·표본 수 불일치/중복');
+   need(Array.isArray(analysis.observedPostUrls)&&analysis.observedPostUrls.every(u=>parsePostUrl(platform,u)),'실제 관찰 게시물 원본 주소 필요');
+   if(analysis.status==='complete')need(analysis.sampleSize===30,'완료 분석은 최근 게시물 30개 필요; 적으면 제한 분석');
+   if(analysis.status==='limited')need(analysis.limitations?.length>0,'제한 분석의 한계 명시 필요');
+ }
+ need(Array.isArray(s.pillars)&&s.pillars.length>0&&s.pillars.every(p=>obj(p)&&(allowIncomplete&&p.name===''||str(p.name))&&num(p.targetPercent,0,100)),'기둥 이름/비율 형식');
+ if(!allowIncomplete&&Array.isArray(s.pillars))need(Math.abs(s.pillars.reduce((n,p)=>n+(num(p?.targetPercent,0,100)?p.targetPercent:0),0)-100)<.01,'기둥 비율 합계 100');
+
+ // ── 탐색 계정과 길들이기
+ need(typeof r.dedicatedAccount==='boolean','research.dedicatedAccount 불리언 필요');
+ need(Array.isArray(r.trainingActions)&&r.trainingActions.every(x=>TRAINING_ACTIONS.includes(x))&&new Set(r.trainingActions).size===r.trainingActions.length,'길들이기 동작은 like·watch-to-end·not-interested 만 허용 (팔로우·댓글·DM·저장·공유·게시 금지)');
+ need(typeof r.reinforceAfterRegistration==='boolean','research.reinforceAfterRegistration 불리언 필요');
+ // 이 규칙은 견본·미완성 설정에도 그대로 적용한다
+ if(r.dedicatedAccount!==true)need(Array.isArray(r.trainingActions)&&r.trainingActions.length===0&&r.reinforceAfterRegistration!==true,'탐색 전용 계정을 확인하지 않았으면 길들이기(좋아요·끝까지 보기·관심 없음·등록 뒤 보강)를 켤 수 없음');
+ filled(r.accountId,x=>str(x)&&HANDLE.test(x),'탐색에 쓰는 로그인 계정 아이디 형식');
+ if(r.dedicatedAccount===true){
+   need(str(r.accountId)&&HANDLE.test(r.accountId)&&iso(r.confirmedAt),'전용 계정 아이디와 사용자 확인 시각 필요');
+   need(!str(s.targetHandle)||!str(r.accountId)||r.accountId.toLowerCase()!==s.targetHandle.toLowerCase(),'전용 계정은 내 실제 계정과 달라야 함');
+ }
+ const rq=obj(r.requests)?r.requests:{};
+ need(rq.parallel===false&&num(rq.minSpacingSeconds,1)&&num(rq.maxSpacingSeconds,rq.minSpacingSeconds??1),'요청은 한 번에 하나씩, 1초 이상 간격 (requests.parallel=false)');
+ const m=obj(r.measured)?r.measured:{};
+ need(obj(r.measured)&&['loginCheck','videoDetail','subtitles','profileGrid','notInterested','measuredAt'].every(k=>typeof m[k]==='string'),'research.measured 칸(이 PC에서 직접 잰 방법 기록) 필요');
+ if(!allowIncomplete){
+   need(str(m.loginCheck)&&str(m.videoDetail)&&str(m.profileGrid)&&iso(m.measuredAt),'로그인 확인·영상 정보·프로필 조회수 읽는 방법을 이 PC에서 직접 재서 기록해야 함');
+   if(platform==='tiktok')need(str(m.subtitles),'틱톡 자막 읽는 방법을 이 PC에서 직접 재서 기록해야 함');
+   if(r.trainingActions?.includes('not-interested'))need(str(m.notInterested),'"관심 없음" 누르는 방법을 이 PC에서 직접 재서 기록해야 함');
+ }
+
+ // ── 탐색
+ for(const k of ['seedHandles','searchKeywords','sourceHandlesToExclude'])need(arr(d[k]),k+' 문자열 배열');
+ need(typeof d.feedEnabled==='boolean'&&d.searchEnabled===true,'승인된 검색은 항상 켜 둔다 (searchEnabled=true), feedEnabled 는 불리언');
+ need(allowIncomplete||(arr(d.searchKeywords)&&d.searchKeywords.length>0),'검색 키워드 필요');
+ need(Array.isArray(d.searchRegions)&&d.searchRegions.every(x=>str(x)&&/^[A-Z]{2}$/.test(x))&&new Set(d.searchRegions).size===d.searchRegions.length&&(allowIncomplete||d.searchRegions.length>0),'탐색 지역(searchRegions)은 대문자 두 글자 목록 (예: KR, US), 하나 이상');
+ need(integer(d.recentDaysPreferred,1),'최근일 정수');
+ const f=obj(d.feedPolicy)?d.feedPolicy:{};
+ need(obj(d.feedPolicy),'discovery.feedPolicy 객체 필요');
+ need(integer(f.feedSharePercent,0,100)&&integer(f.searchSharePercent,0,100)&&f.feedSharePercent+f.searchSharePercent===100,'피드:검색 비율 합계 100');
+ if(d.feedEnabled===false)need(f.feedSharePercent===0,'피드를 끄면 피드 비율은 0');
+ need(integer(f.fitSampleSize,10,100),'피드 적합 표본 수 10~100');
+ need(integer(f.fitThresholdPercent,1,100)&&integer(f.fitMinFirstCutCandidates,0),'피드 적합 기준: 비율(%) 1~100, 표본 안 1차 통과 적합 후보 최소 수 0 이상');
+ need(integer(f.trainingMinutes,0,60),'길들이기 시간(분) 0~60');
+ need(num(f.skipWithinSeconds,1,5),'안 맞는 영상 넘기는 시간(초) 1~5');
+ need(integer(f.openMinLikes,0),'피드에서 열어 볼 최소 좋아요 0 이상 정수');
+ need(integer(f.sampleTargetMin,1)&&integer(f.sampleTargetMax,f.sampleTargetMin??1),'피드 표본 목표 범위');
+ need(integer(f.feedMinutes,1)&&integer(f.feedMinutesMax,f.feedMinutes??1)&&f.feedMinutesMax<=Math.round(f.feedMinutes*STANDARD.feedExtendFactor),'피드 탐색 시간: 기본값 이상, 최대는 기본의 1.5배까지');
+
+ // ── 선별 기준
+ for(const k of ['firstCutMinLikes','firstCutMinComments','missingViewsMinLikes'])need(integer(q[k],0),k+' 0 이상 정수');
+ need(q.minViews===STANDARD.minViews&&q.minVsMedian===STANDARD.minVsMedian&&q.viewsRule===STANDARD.viewsRule,'조회수 기준은 키트 공통값: 조회수 200000 이상 또는 최근 약 12개 중앙값의 5배 이상 (viewsRule=either)');
+ need(num(q.minScore,0,10),'점수 0~10');
+ need(integer(q.maxPerRun,1,STANDARD.maxPerRunCap),'회차 등록 상한은 1~'+STANDARD.maxPerRunCap);
+ need(integer(q.goalMin,1)&&q.goalMin<=q.maxPerRun,'회차 목표는 1 이상, 등록 상한 이하');
+ need(integer(q.searchRegistrationMax,0)&&q.searchRegistrationMax<=q.maxPerRun,'검색 경로 등록 상한은 회차 상한 이하');
+ need(q.onePerCreatorPerRun===true&&q.verifyFullVideoAndFinalCTA===true,'크리에이터당 1개/영상 끝까지 확인 필수');
+ need(arr(q.exclusionRules),'제외 규칙 문자열 배열');
+ filled(q.confirmedAt,iso,'선별 기준을 사용자가 확인한 시각 필요');
+
+ // ── 한도
+ need(integer(l.maxMinutes,1,STANDARD.maxMinutesCap),'회차 시간 상한은 1~'+STANDARD.maxMinutesCap+'분');
+ for(const k of ['maxUniqueVideos','maxRounds','maxConsecutiveNoNew'])need(integer(l[k],1),k+' 양의 정수');
+ need(integer(l.maxPaidAnalyses,0),'돈이 드는 호출 상한 0 이상 정수');
+ need(l.maxUniqueVideos>=f.sampleTargetMax,'수집 상한은 피드 표본 목표 이상');
+ need((d.feedEnabled===false?0:f.feedMinutesMax)+(r.dedicatedAccount===true?f.trainingMinutes:0)<=l.maxMinutes,'길들이기 + 피드 최대 시간이 회차 시간 상한을 넘음');
+
+ // ── 대시보드
+ for(const k of ['fieldMap','duplicateCheck','registration','analysis','verification','firstRun'])need(obj(b[k]),'dashboard.'+k+' 객체 필요');
+ need(['unverified','verified-existing'].includes(b.kind),'대시보드 연결 유형');
+ need(['','standard-kit'].includes(b.preset),'dashboard.preset 은 빈 값 또는 standard-kit');
+ need(typeof b.ownerConfirmed==='boolean'&&typeof b.loginConfirmed==='boolean'&&typeof b.writeAdapterConfirmed==='boolean','대시보드 확인 표시 형식');
+ filled(b.url,safeURL,'대시보드 주소 필요/인증정보 포함 금지');
+ if(!allowIncomplete) {
+   need(b.kind==='verified-existing'&&b.ownerConfirmed&&b.loginConfirmed&&b.writeAdapterConfirmed,'내 대시보드를 실제 사이트에서 확인해야 함 (연결 틀을 써도 마찬가지)');
+   need(str(b.destinationMenu)&&str(b.destinationArea),'저장 메뉴/영역 확인 필요');
+   need(str(b.fieldMap?.sourceUrl)&&str(b.fieldMap?.analysisResult),'원본/분석 결과 필드 필요');
+   const dc=b.duplicateCheck;
+   need(['ui-search','api-read','file-read'].includes(dc?.method)&&str(dc?.lookup)&&str(dc?.keyField)&&dc?.scopeConfirmed===true,'중복 조회 전체 범위 확인');
+   const reg=b.registration;
+   need(['ui-form','verified-api','local-file'].includes(reg?.method)&&str(reg?.target)&&reg?.mappingConfirmed===true,'쓰기 방식/매핑 확인');
+   need(Array.isArray(reg?.requiredFields)&&reg.requiredFields.length>0&&reg.requiredFields.every(x=>obj(x)&&str(x.field)&&str(x.source)),'필수 필드 매핑 배열');
+   need(Array.isArray(reg?.requiredFields)&&reg.requiredFields.some(x=>x?.field===b.fieldMap?.sourceUrl&&x?.source==='candidate.url'),'원본 주소 매핑 필요');
+   need(['ui-action','verified-api','local-command','manual-input'].includes(b.analysis?.method)&&str(b.analysis?.target),'분석 방식 확인');
+   need(['ui-card','api-read','file-read'].includes(b.verification?.method)&&str(b.verification?.target)&&b.verification?.duplicateExpected===1,'저장 후 재조회/유일 1건 확인');
+   need(iso(b.checkedAt),'연결 확인 시각은 시간대 있는 ISO 날짜');
+ }
+
+ // ── 예약·운영
+ filled(t.time,x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x),'실행 시각 HH:MM');
+ need(str(t.timeZone),'시간대 필요');
+ try{new Intl.DateTimeFormat('en-US',{timeZone:t.timeZone}).format(new Date())}catch{e.push('IANA 시간대 오류')}
+ need(typeof t.enabledAfterTest==='boolean','enabledAfterTest 불리언 필요');
+ filled(o.packageRoot,x=>str(x)&&(path.isAbsolute(x)||path.win32.isAbsolute(x)),'패키지 폴더의 절대 경로 필요');
+ filled(o.deviceLabel,str,'실행 기기 이름 필요');
+ need(typeof o.nodeCommand==='string','operation.nodeCommand 문자열 필요 (이 PC에서 통한 node 실행 방법)');
+ need(o.reportHubEnabled===false,'이 키트는 별도 결과 허브 전송을 하지 않음');
+ if(requireReady||t.enabledAfterTest===true){
+   need(!allowIncomplete,'견본 검사는 예약 준비 검사를 대신할 수 없음');
+   need(t.enabledAfterTest===true,'실제 1건 등록 검증 뒤 켜는 표시 필요');
+   const fr=b.firstRun;
+   need(fr?.registeredByThisInstall===true&&fr?.analysisConfirmed===true&&fr?.uniqueCount===1,'이번 설치의 신규 등록/분석/유일 1건 증거 필요');
+   need(safeURL(fr?.sourceUrl)&&str(fr?.cardId)&&iso(fr?.checkedAt),'첫 카드 원본 주소/ID/확인시각 필요');
+   need(str(o.routineId),'저장된 멈춤 상태 예약 ID 필요');
+ }
+ function secrets(x) {
+   if(Array.isArray(x)) return x.some(secrets);
+   if(!obj(x)) return false;
+   return Object.entries(x).some(([k,v])=>/^(?:api[_-]?key|password|token|cookie|secret|access[_-]?token|authorization|client[_-]?secret)$/i.test(k)||secrets(v));
+ }
+ need(!secrets(c),'설정에 인증정보 칸 금지');
+ e.push(...validatePlan(c,{allowIncomplete}));
+ return e;
+}
+
+if(isMain(import.meta.url)){
+ try {
+   const args=process.argv.slice(2);
+   const idx=args.indexOf('--file');
+   if(idx>=0&&(!args[idx+1]||args[idx+1].startsWith('--')))throw Error('--file 경로 필요');
+   const example=args.includes('--example');
+   const file=path.resolve(root,idx>=0?args[idx+1]:example?'config/account.example.json':'config/account.json');
+   const c=JSON.parse((await fs.readFile(file,'utf8')).replace(/^﻿/,''));
+   const ready=args.includes('--ready');
+   const errors=validateConfig(c,{allowIncomplete:example,requireReady:ready});
+   if(!example)errors.push(...await validateEvidence(c,root));
+   if(errors.length){console.error(errors.join('\n'));process.exitCode=1}
+   else console.log(JSON.stringify({valid:true,example,readyChecked:ready,note:'구조 검사만 통과. 실제 사이트 확인은 따로 해야 함'},null,2));
+ } catch(err){console.error(err.message);process.exitCode=1}
+}

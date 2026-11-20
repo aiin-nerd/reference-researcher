@@ -1,0 +1,63 @@
+{
+  "runId": "YYYY-MM-DD-run-1",
+  "date": "YYYY-MM-DD",
+  "platform": "",
+  "status": "in-progress",
+  "startedAt": "",
+  "updatedAt": "",
+  "resumedCount": 0,
+  "stage": "account-check",
+  "accountCheck": {
+    "expected": "",
+    "observed": "",
+    "ok": false
+  },
+  "minutes": {
+    "training": 0,
+    "feed": 0,
+    "search": 0,
+    "other": 0
+  },
+  "feedFit": {
+    "before": {
+      "sampled": 0,
+      "fit": 0,
+      "firstCutFit": 0
+    },
+    "trainingDone": false,
+    "trainingSkippedReason": "",
+    "after": null
+  },
+  "trainingActions": {
+    "like": 0,
+    "watch-to-end": 0,
+    "not-interested": 0
+  },
+  "feed": {
+    "seen": 0,
+    "opened": 0
+  },
+  "search": {
+    "queriesRun": [],
+    "seen": 0
+  },
+  "funnel": {
+    "collected": 0,
+    "firstCut": 0,
+    "qcPass": 0
+  },
+  "seenVideoIds": [],
+  "candidates": [],
+  "registered": [],
+  "reinforcement": {
+    "watched": 0,
+    "liked": 0
+  },
+  "paidCalls": 0,
+  "held": [],
+  "planChangeProposals": [],
+  "failures": [],
+  "nextActions": [],
+  "shortfallReason": "",
+  "lookFirst": ""
+}
