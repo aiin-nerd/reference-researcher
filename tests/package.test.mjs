@@ -18,7 +18,7 @@ test('배포 원본 점검(--distribution): 목록 밖 파일이 없다',()=>{
 });
 test('VERSION · CHANGELOG · package.json 의 판이 같다',async()=>{
   const v=(await read('VERSION')).trim();
-  assert.equal(v,'6.1.0');
+  assert.equal(v,'6.1.1');
   assert.ok((await read('CHANGELOG.md')).includes('## '+v));
   const pkg=await readJSON('package.json');
   assert.equal(pkg.version,v);assert.equal(pkg.scripts.test,'node --test tests/*.test.mjs');
