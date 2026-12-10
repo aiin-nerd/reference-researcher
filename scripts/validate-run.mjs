@@ -31,15 +31,23 @@ const statusOnly=t=>t.split(/[\s.,!·]+/).filter(Boolean).every(x=>STATUS_WORD.t
 // 서비스 이름은 영어여도 로그가 아니다
 const SERVICE=/Node\.js|Instagram|TikTok|YouTube|Aside|ScrapeCreators|Gemini|Claude|ChatGPT|OpenAI|Supabase|Vercel/gi;
 const looksLikeLog=x=>{const t=x.replace(SERVICE,''),ko=(t.match(/[가-힣]/g)||[]).length,en=(t.match(/[A-Za-z]/g)||[]).length;return ko<2||en>ko||/[{}<>|\\`]|=>|::|\w+\.(?:js|mjs|ts|py)\b|\d{4}-\d{2}-\d{2}T\d|\bE[A-Z]{5,}\b|\w+Error\b/.test(t)};
-const plainLine=t=>text(t)&&!/[\r\n]/.test(t)&&!looksLikeLog(t)&&!statusOnly(t);
+// 보고 첫머리에 넣지 않는 것: 카드 번호(R-…)·검색 계획 번호(Q…)·회차 번호·영상 ID, 설정 칸·코드 이름, "유효 0/10 … 미달 부족 10" 같은 기록용 문장
+const INTERNAL=[/\b[RQ]-?\d+\b|R-번호|\d{4}-\d{2}-\d{2}-run|\d{12,}|https?:/i,/(?<![@\w])[a-z]{2,}[A-Z]\w*|(?<![@\w.])[a-z]+_\w+|\bHTTP\b/,/유효\s*\d+\s*\/\s*\d+|미달[\s,·]*부족/,new RegExp('\\b(?:'+[...FEED_STOP,...Object.keys(RUN_STATUS)].join('|')+')\\b')];
+// 이 설정과 회차에 실제로 있는 번호. "AI" 같은 흔한 낱말이 걸리지 않게 영어가 든 번호 모양만 본다.
+const knownIds=(w,config)=>new Set([w.runId,...config.discovery.searchPlan.map(p=>p.id),...(Array.isArray(w.registered)?w.registered:[]).flatMap(x=>[x?.cardNo,x?.videoId]),...(Array.isArray(w.seenVideoIds)?w.seenVideoIds:[])]
+ .filter(x=>typeof x==='string'&&/[A-Za-z]/.test(x)&&(/[\d_-]/.test(x)||x.length>=8)).map(x=>x.toLowerCase()));
+const plainLine=(t,ids=new Set())=>text(t)&&!/[\r\n]/.test(t)&&!looksLikeLog(t)&&!statusOnly(t)&&!INTERNAL.some(re=>re.test(t))&&!(t.toLowerCase().match(/[a-z0-9_-]+/g)??[]).some(x=>ids.has(x));
 const causeText=x=>typeof x==='string'?x.replace(CAUSE_HEAD,'').trim():'';
 const actionText=x=>typeof x==='string'?x.replace(/^\s*할 일\s*[:：]\s*/,'').trim():'';
-export const plainCause=x=>plainLine(causeText(x));
+export const plainCause=(x,ids)=>plainLine(causeText(x),ids);
+
+// 요약 한 줄: 등록 수와 목표만으로 만든다. 회차마다 말이 달라지지 않게 손으로 쓰지 않는다.
+export const summaryLine=(found,goal)=>found===0?`이번 회차에 쓸 만한 레퍼런스를 찾지 못했어요. 목표 ${goal}개 중 0개예요.`:found<goal?`이번 회차는 ${goal}개 중 ${found}개만 쓸 만했어요.`:`이번 회차에 쓸 만한 레퍼런스 ${found}개를 찾았어요. 목표는 ${goal}개예요.`;
 
 // 최종 보고의 첫머리. 부분·차단이거나 목표에 못 미쳤으면 원인과 할 일이 늘 붙는다.
 export function reportHead(w,config){
- const stopped=w.status!=='complete', short=w.registered.length<config.selection.goalMin;
- const head=['판정: '+RUN_STATUS[w.status]];
+ const found=w.registered.length, goal=config.selection.goalMin, stopped=w.status!=='complete', short=found<goal;
+ const head=['판정: '+RUN_STATUS[w.status],'요약: '+summaryLine(found,goal)];
  if(stopped||short)head.push('원인: '+causeText(stopped?w.cause:w.shortfallReason),'할 일: '+(actionText(w.nextActions[0])||'지금 하실 일은 없어요.'));
  return head;
 }
@@ -166,9 +174,10 @@ export function validateRun(w,config,{final=false}={}){
   }
  }
  if(final){
+  const ids=knownIds(w,config);
   need(w.status!=='in-progress','최종 보고에는 정상 완료/부분/차단 중 하나');
   if(!dedicated)need(text(w.viewOnlyNotice),'보기 전용 설치는 "전용 계정을 쓰지 않아 비율을 지키기 어렵다"는 안내(viewOnlyNotice)를 보고에 남겨야 함');
-  if(reg.length<q.goalMin)need(w.status==='complete'?plainCause(w.shortfallReason):text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 한국어 한 줄로, "목표 미달"처럼 상태만 적지 않는다. 기준을 낮춰 채우지 않는다');
+  if(reg.length<q.goalMin)need(w.status==='complete'?plainCause(w.shortfallReason,ids):text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 한국어 한 줄로, "목표 미달"처럼 상태만 적거나 내부 번호·코드 이름을 넣지 않는다. 기준을 낮춰 채우지 않는다');
   if(reg.length>0)need(text(w.lookFirst)&&reg.some(x=>x.cardNo===w.lookFirst||x.videoId===w.lookFirst),'먼저 볼 1개(등록 목록의 카드 번호 또는 영상 ID) 필요');
   if(w.status==='complete'){
    need(ac.ok===true&&reg.length>0&&reg.every(x=>x.analyzed&&x.verified),'정상 완료는 등록한 모든 레퍼런스가 분석·재조회 확인까지 끝나야 함');
@@ -177,9 +186,10 @@ export function validateRun(w,config,{final=false}={}){
   if(w.status==='blocked')need(failures.length>0&&nextActions.length>0,'차단은 막힌 이유와 다음 행동 필요');
   if(w.status==='partial')need(nextActions.length>0,'부분 완료는 남은 일 필요');
   if(w.status==='partial'||w.status==='blocked'){
-   need(plainCause(w.cause),'부분·차단 보고는 원인(cause) 한 줄 필요 — 무슨 일이 왜 있었는지 한국어로. "실행 실패" 같은 상태나 로그 원문은 안 됨');
-   need(plainLine(actionText(nextActions[0])),'부분·차단 보고는 첫 할 일(nextActions[0])을 한국어 한 줄로 적어야 함 — 없으면 "지금 하실 일은 없어요."');
+   need(plainCause(w.cause,ids),'부분·차단 보고는 원인(cause) 한 줄 필요 — 무슨 일이 왜 있었는지 한국어로. "실행 실패" 같은 상태, 로그 원문, 내부 번호·코드 이름은 안 됨');
   }
+  // 첫 할 일은 보고 첫머리에 그대로 나간다
+  if(w.status==='partial'||w.status==='blocked'||reg.length<q.goalMin&&nextActions.length>0)need(plainLine(actionText(nextActions[0]),ids),'첫 할 일(nextActions[0])은 사용자가 할 일 하나를 한국어 한 줄로(없으면 "지금 하실 일은 없어요.") — 내부 번호·코드 이름·로그는 둘째 항목부터');
  }
  return errors;
 }

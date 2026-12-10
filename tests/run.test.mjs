@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {validateRun,actualMix,plainCause,reportHead,RUN_STATUS,FEED_STOP} from '../scripts/validate-run.mjs';
+import {digest} from '../scripts/validate-evidence.mjs';
+import {validateRun,actualMix,plainCause,reportHead,summaryLine,RUN_STATUS,FEED_STOP} from '../scripts/validate-run.mjs';
 import {feedQuota,searchAllowance} from '../scripts/validate-config.mjs';
 import {KIT,makeConfig,makeRun,makeCycle,readJSON} from './helpers.mjs';
 
@@ -137,7 +138,7 @@ test('분석 한도: 회차 호출 수는 기본 20까지, 같은 영상에 3번
 test('정상 완료는 모든 등록이 분석·재조회 확인까지 끝나야 한다',async()=>{
   const c=await makeConfig('instagram');
   let w=makeRun(c);w.registered[2].verified=false;fails(w,c,/정상 완료는 등록한 모든 레퍼런스/);
-  w.status='partial';w.cause='등록한 영상 1개의 분석 결과를 다시 확인하지 못했어요.';w.nextActions=['R-003 재조회'];ok(w,c);
+  w.status='partial';w.cause='등록한 영상 1개의 분석 결과를 다시 확인하지 못했어요.';w.nextActions=['등록한 영상 1개의 분석 결과를 확인해 주세요.'];ok(w,c);
   w=makeRun(c);w.registered[0].analyzed=false;fails(w,c,/재조회 확인 완료는 분석 완료와 카드 번호/);
   w=makeRun(c);w.status='in-progress';fails(w,c,/정상 완료\/부분\/차단 중 하나/);
   ok(w,c,{final:false});
@@ -207,8 +208,48 @@ test('오류 문서의 원인 예문은 모두 검사를 통과한다',async()=>
   const doc=await fs.readFile(path.join(KIT,'docs/오류와_복구.md'),'utf8');
   const rows=doc.slice(doc.indexOf('## 보고 모양')).split('\n').filter(x=>x.startsWith('| ')&&!x.startsWith('| 상황')).map(x=>x.split('|').map(y=>y.trim()));
   assert.ok(rows.length>=8,'예문 표');
-  for(const [,when,cause,action] of rows){assert.ok(plainCause(cause),when+': '+cause);assert.ok(action,when)}
+  const c=await makeConfig('tiktok',{dedicated:true});
+  for(const [,when,cause,action] of rows){const w=makeRun(c,{status:'partial'});Object.assign(w,{cause,nextActions:[action]});assert.deepEqual(validateRun(w,c,{final:true}),[],when)}
   for(const must of ['로그인','크레딧','검색','시간'])assert.ok(rows.some(x=>x[2].includes(must)),must);
   assert.ok((await fs.readFile(path.join(KIT,'templates/final-report.md'),'utf8')).includes('\n원인: '));
   for(const rel of ['prompts/RESEARCH_ROUTINE.md','templates/aside-routine.md','templates/run-log.md','skills/reference-researcher/SKILL.md'])assert.match(await fs.readFile(path.join(KIT,rel),'utf8'),/원인/,rel);
+});
+test('요약 한 줄은 쉬운 말로 쓴다: 0개 · 일부 · 목표 달성',()=>{
+  assert.equal(summaryLine(0,10),'이번 회차에 쓸 만한 레퍼런스를 찾지 못했어요. 목표 10개 중 0개예요.');
+  assert.equal(summaryLine(3,10),'이번 회차는 10개 중 3개만 쓸 만했어요.');
+  assert.equal(summaryLine(10,10),'이번 회차에 쓸 만한 레퍼런스 10개를 찾았어요. 목표는 10개예요.');
+  assert.equal(summaryLine(12,10),'이번 회차에 쓸 만한 레퍼런스 12개를 찾았어요. 목표는 10개예요.');
+});
+test('보고 첫머리 둘째 줄은 등록 수로 만든 요약이고 카드 번호가 없다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  assert.deepEqual(reportHead(makeRun(c),c),['판정: 정상 완료','요약: 이번 회차에 쓸 만한 레퍼런스 10개를 찾았어요. 목표는 10개예요.']);
+  const w=makeRun(c,{feed:0,search:0,status:'blocked'});Object.assign(w,{cause:'대시보드 로그인이 풀려 등록을 멈췄어요.',nextActions:['대시보드에 다시 로그인해 주세요.']});
+  assert.deepEqual(reportHead(w,c),['판정: 차단','요약: 이번 회차에 쓸 만한 레퍼런스를 찾지 못했어요. 목표 10개 중 0개예요.','원인: 대시보드 로그인이 풀려 등록을 멈췄어요.','할 일: 대시보드에 다시 로그인해 주세요.']);
+});
+test('첫머리에 들어갈 말에 내부 번호·코드 이름·기술 문장이 있으면 실패',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  const tech=['이 회차 유효 0/10(R-번호 없음), 목표 미달 부족 10.','유효 3/10 이라 멈췄어요.','R-003 카드의 분석을 끝내지 못했어요.','Q2 검색이 막혀 더 찾지 못했어요.','maxPaidAnalyses 한도에 닿아 분석을 멈췄어요.','크레딧 부족(sc_credits)으로 분석을 멈췄어요.','피드를 max-cycles 로 끝내서 영상이 모자랐어요.','2026-11-20-run-1 회차에서 로그인이 풀려 멈췄어요.','대시보드가 HTTP 401 을 보내 등록을 멈췄어요.','영상 7300000000000000999 의 분석을 끝내지 못했어요.','q1 검색이 막혀 더 찾지 못했어요.'];
+  const w=makeRun(c,{status:'partial'});const good={cause:'대시보드 로그인이 풀려 등록을 멈췄어요.',nextActions:['대시보드에 다시 로그인해 주세요.']};
+  const short=makeRun(c,{feed:7,search:2});
+  for(const t of tech){
+    Object.assign(w,good,{cause:t});fails(w,c,/원인\(cause\) 한 줄 필요/);
+    Object.assign(w,good,{nextActions:[t]});fails(w,c,/첫 할 일\(nextActions\[0\]\)/);
+    short.shortfallReason=t;fails(short,c,/목표\(10개\)에 못 미친 이유/);
+  }
+  // 정상 완료에 할 일이 있을 때도 첫머리에 나가므로 같은 기준. 둘째 항목부터와 실패 기록에는 번호·로그를 남겨도 된다
+  short.shortfallReason='기준을 넘는 영상이 적었어요.';short.nextActions=['R-003 재조회'];fails(short,c,/첫 할 일\(nextActions\[0\]\)/);
+  Object.assign(w,good,{nextActions:[...good.nextActions,'R-003 재조회'],failures:[{what:'HTTP 401 Unauthorized, R-003',blocking:true}]});ok(w,c);
+  // 번호 모양이 달라도 설정·회차 기록에 실제로 있는 번호면 걸린다
+  const ig=await makeConfig('instagram',{dedicated:true});const v=makeRun(ig,{status:'partial'});Object.assign(v,good,{seenVideoIds:['DaBcDeFgHiJ']});ig.discovery.searchPlan[1].id='plan-02';
+  v.search.queriesRun=['Q1'];ig.discovery.planSHA256=digest(ig.discovery.searchPlan);ok(v,ig);
+  for(const t of ['plan-02 검색이 막혀 더 찾지 못했어요.','RUNSAMPLE00 영상의 분석을 끝내지 못했어요.','DaBcDeFgHiJ 영상이 열리지 않아 멈췄어요.']){v.cause=t;fails(v,ig,/원인\(cause\) 한 줄 필요/)}
+  // 흔한 낱말과 숫자는 걸리지 않는다
+  for(const t of ['YouTube 로 넘어가는 영상이 많아 기준을 넘는 것이 적었어요.','영상 600개를 봤지만 기준을 넘는 것이 적었어요.','iPhone 으로 찍은 영상만 나와 주제와 맞지 않았어요.'])assert.ok(plainCause(t),t);
+});
+test('보고 문서와 견본이 요약 문장을 똑같이 안내한다',async()=>{
+  for(const rel of ['docs/오류와_복구.md','templates/final-report.md']){
+    const t=await fs.readFile(path.join(KIT,rel),'utf8');
+    for(const must of [summaryLine(0,10),summaryLine(3,10),summaryLine(10,10)])assert.ok(t.includes(must),rel+': '+must);
+  }
+  for(const rel of ['prompts/RESEARCH_ROUTINE.md','templates/aside-routine.md'])assert.ok((await fs.readFile(path.join(KIT,rel),'utf8')).includes('쉬운 말'),rel);
 });
