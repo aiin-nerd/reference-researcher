@@ -23,6 +23,27 @@ export function actualMix(w){
  return {feed,search,feedPercent:total?Math.round(feed/total*100):0,searchPercent:total?Math.round(search/total*100):0};
 }
 
+// 원인 한 줄: 사용자가 읽고 무슨 일이 있었는지 아는 한국어 한 줄. 빈 칸, "실행 실패"처럼 상태만 적은 말, 로그 원문은 원인이 아니다.
+const CAUSE_HEAD=/^\s*(?:실패\s*)?(?:원인|사유|이유)\s*[:：]\s*/;
+// 낱말이 전부 아래 것뿐이면 상태만 적은 말이다: "실행 실패", "오류가 났어요", "목표 10개를 채우지 못했어요"
+const STATUS_WORD=/^(?:(?:이번|회차|작업|실행|목표|원인|이유|오류|에러|문제|실패|차단|중단|부분|일부|완료|미완료|미실행|미달|미확인|없음|모름|불명|발생|\d+개)(?:으로|에서|[이가은는을를에로의도])?(?:했어요|했습니다|했다|했음|됐어요|되었어요|됐습니다|됐다|됐음|입니다|이에요|예요|이다|하지|되지|함|됨|임)?|끝까지|중|중에|도중|도중에|알|수|없는|없어요|몰라요|모르는|채우지|끝나지|끝내지|마치지|못|못함|못했어요|못했습니다|못했다|않았어요|않았습니다|났어요|났습니다|났다|났음|있었어요|있었습니다|생겼어요|생겼습니다|멈췄어요|멈췄습니다|멈췄다|멈춤)$/;
+const statusOnly=t=>t.split(/[\s.,!·]+/).filter(Boolean).every(x=>STATUS_WORD.test(x));
+// 서비스 이름은 영어여도 로그가 아니다
+const SERVICE=/Node\.js|Instagram|TikTok|YouTube|Aside|ScrapeCreators|Gemini|Claude|ChatGPT|OpenAI|Supabase|Vercel/gi;
+const looksLikeLog=x=>{const t=x.replace(SERVICE,''),ko=(t.match(/[가-힣]/g)||[]).length,en=(t.match(/[A-Za-z]/g)||[]).length;return ko<2||en>ko||/[{}<>|\\`]|=>|::|\w+\.(?:js|mjs|ts|py)\b|\d{4}-\d{2}-\d{2}T\d|\bE[A-Z]{5,}\b|\w+Error\b/.test(t)};
+const plainLine=t=>text(t)&&!/[\r\n]/.test(t)&&!looksLikeLog(t)&&!statusOnly(t);
+const causeText=x=>typeof x==='string'?x.replace(CAUSE_HEAD,'').trim():'';
+const actionText=x=>typeof x==='string'?x.replace(/^\s*할 일\s*[:：]\s*/,'').trim():'';
+export const plainCause=x=>plainLine(causeText(x));
+
+// 최종 보고의 첫머리. 부분·차단이거나 목표에 못 미쳤으면 원인과 할 일이 늘 붙는다.
+export function reportHead(w,config){
+ const stopped=w.status!=='complete', short=w.registered.length<config.selection.goalMin;
+ const head=['판정: '+RUN_STATUS[w.status]];
+ if(stopped||short)head.push('원인: '+causeText(stopped?w.cause:w.shortfallReason),'할 일: '+(actionText(w.nextActions[0])||'지금 하실 일은 없어요.'));
+ return head;
+}
+
 export function validateRun(w,config,{final=false}={}){
  const errors=validateConfig(config);
  if(errors.length)return errors;
@@ -147,7 +168,7 @@ export function validateRun(w,config,{final=false}={}){
  if(final){
   need(w.status!=='in-progress','최종 보고에는 정상 완료/부분/차단 중 하나');
   if(!dedicated)need(text(w.viewOnlyNotice),'보기 전용 설치는 "전용 계정을 쓰지 않아 비율을 지키기 어렵다"는 안내(viewOnlyNotice)를 보고에 남겨야 함');
-  if(reg.length<q.goalMin)need(text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 기준을 낮춰 채우지 않는다');
+  if(reg.length<q.goalMin)need(w.status==='complete'?plainCause(w.shortfallReason):text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 한국어 한 줄로, "목표 미달"처럼 상태만 적지 않는다. 기준을 낮춰 채우지 않는다');
   if(reg.length>0)need(text(w.lookFirst)&&reg.some(x=>x.cardNo===w.lookFirst||x.videoId===w.lookFirst),'먼저 볼 1개(등록 목록의 카드 번호 또는 영상 ID) 필요');
   if(w.status==='complete'){
    need(ac.ok===true&&reg.length>0&&reg.every(x=>x.analyzed&&x.verified),'정상 완료는 등록한 모든 레퍼런스가 분석·재조회 확인까지 끝나야 함');
@@ -155,6 +176,10 @@ export function validateRun(w,config,{final=false}={}){
   }
   if(w.status==='blocked')need(failures.length>0&&nextActions.length>0,'차단은 막힌 이유와 다음 행동 필요');
   if(w.status==='partial')need(nextActions.length>0,'부분 완료는 남은 일 필요');
+  if(w.status==='partial'||w.status==='blocked'){
+   need(plainCause(w.cause),'부분·차단 보고는 원인(cause) 한 줄 필요 — 무슨 일이 왜 있었는지 한국어로. "실행 실패" 같은 상태나 로그 원문은 안 됨');
+   need(plainLine(actionText(nextActions[0])),'부분·차단 보고는 첫 할 일(nextActions[0])을 한국어 한 줄로 적어야 함 — 없으면 "지금 하실 일은 없어요."');
+  }
  }
  return errors;
 }
@@ -169,6 +194,6 @@ if(isMain(import.meta.url)){
   const final=process.argv.includes('--final');
   const errors=validateRun(w,config,{final});
   if(errors.length){console.error(errors.join('\n'));process.exitCode=1}
-  else console.log(JSON.stringify({valid:true,final,status:RUN_STATUS[w.status],mix:actualMix(w),cyclesRun:Array.isArray(w.cycles)?w.cycles.length:0,note:'기록의 앞뒤가 맞는지만 봄. 기록이 사실인지는 직접 확인해야 함'},null,2));
+  else console.log(JSON.stringify({valid:true,final,status:RUN_STATUS[w.status],mix:actualMix(w),cyclesRun:Array.isArray(w.cycles)?w.cycles.length:0,...(final?{reportHead:reportHead(w,config)}:{}),note:'기록의 앞뒤가 맞는지만 봄. 기록이 사실인지는 직접 확인해야 함'},null,2));
  }catch(e){console.error(e.message);process.exitCode=1}
 }

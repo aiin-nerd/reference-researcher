@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateRun,actualMix,RUN_STATUS,FEED_STOP} from '../scripts/validate-run.mjs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {validateRun,actualMix,plainCause,reportHead,RUN_STATUS,FEED_STOP} from '../scripts/validate-run.mjs';
 import {feedQuota,searchAllowance} from '../scripts/validate-config.mjs';
-import {makeConfig,makeRun,makeCycle,readJSON} from './helpers.mjs';
+import {KIT,makeConfig,makeRun,makeCycle,readJSON} from './helpers.mjs';
 
 const fails=(w,c,re,opts={final:true})=>{const e=validateRun(w,c,opts);assert.ok(e.some(x=>re.test(x)),'기대한 오류가 없음: '+re+'\n받은 오류: '+e.join(' | '))};
 const ok=(w,c,opts={final:true})=>assert.deepEqual(validateRun(w,c,opts),[]);
@@ -105,7 +107,7 @@ test('리서치용 계정이 아닌 계정으로 로그인돼 있으면 아무�
   let w=makeRun(c);w.accountCheck={expected:c.research.accountId,observed:c.account.targetHandle,ok:false};
   fails(w,c,/로그인 계정이 다르면 탐색·길들이기·등록을 하지 않고 멈춘다/);fails(w,c,/로그인 계정이 다르면 차단으로 보고/);
   w=makeRun(c,{feed:0,search:0,status:'blocked',cycles:0});
-  Object.assign(w,{accountCheck:{expected:c.research.accountId,observed:c.account.targetHandle,ok:false},minutes:{training:0,feed:0,search:0,other:1},trainingActions:{like:0,'watch-to-end':0,'not-interested':0},reinforcement:{watched:0,liked:0},feed:{seen:0,opened:0},search:{queriesRun:[],seen:0},funnel:{collected:0,firstCut:0,qcPass:0},paidCalls:0,failures:[{what:'리서치용 계정이 아닌 계정으로 로그인돼 있음',blocking:true}],nextActions:['다른 조치'],shortfallReason:'계정이 달라 시작하지 않음',lookFirst:''});
+  Object.assign(w,{accountCheck:{expected:c.research.accountId,observed:c.account.targetHandle,ok:false},minutes:{training:0,feed:0,search:0,other:1},trainingActions:{like:0,'watch-to-end':0,'not-interested':0},reinforcement:{watched:0,liked:0},feed:{seen:0,opened:0},search:{queriesRun:[],seen:0},funnel:{collected:0,firstCut:0,qcPass:0},paidCalls:0,failures:[{what:'리서치용 계정이 아닌 계정으로 로그인돼 있음',blocking:true}],nextActions:['다른 조치'],shortfallReason:'계정이 달라 시작하지 않음',cause:'리서치용 계정이 아닌 계정으로 로그인돼 있어 시작하지 못했어요.',lookFirst:''});
   fails(w,c,/"리서치용 계정으로 로그인해 주세요"를 다음 행동으로 요청/);
   w.nextActions=['리서치용 계정으로 로그인해 주세요'];ok(w,c);
   w.accountCheck.ok=true;fails(w,c,/로그인 계정 확인 기록/);
@@ -135,7 +137,7 @@ test('분석 한도: 회차 호출 수는 기본 20까지, 같은 영상에 3번
 test('정상 완료는 모든 등록이 분석·재조회 확인까지 끝나야 한다',async()=>{
   const c=await makeConfig('instagram');
   let w=makeRun(c);w.registered[2].verified=false;fails(w,c,/정상 완료는 등록한 모든 레퍼런스/);
-  w.status='partial';w.nextActions=['R-003 재조회'];ok(w,c);
+  w.status='partial';w.cause='등록한 영상 1개의 분석 결과를 다시 확인하지 못했어요.';w.nextActions=['R-003 재조회'];ok(w,c);
   w=makeRun(c);w.registered[0].analyzed=false;fails(w,c,/재조회 확인 완료는 분석 완료와 카드 번호/);
   w=makeRun(c);w.status='in-progress';fails(w,c,/정상 완료\/부분\/차단 중 하나/);
   ok(w,c,{final:false});
@@ -153,16 +155,60 @@ test('접속 차단으로 피드를 끝냈으면 정상 완료가 아니다',asy
   const c=await makeConfig('tiktok',{dedicated:true});
   const w=makeRun(c,{feed:2,search:3,cycles:1,stop:'blocked'});w.cycles[0].feedPassed=2;w.ratioShortfallReason='접속이 막혀 피드를 더 못 봤다';
   fails(w,c,/접속 차단으로 피드를 끝냈으면/);
-  w.status='partial';w.failures=[{what:'접속 일시 차단',blocking:true}];w.nextActions=['다음 회차에 다시'];ok(w,c);
+  w.status='partial';w.failures=[{what:'접속 일시 차단',blocking:true}];w.nextActions=['다음 회차에 다시'];w.cause='접속이 잠시 막혀 피드를 끝까지 보지 못했어요.';ok(w,c);
 });
 test('차단 보고는 막힌 이유와 다음 행동이 있어야 한다',async()=>{
   const c=await makeConfig('tiktok',{dedicated:true});const w=makeRun(c,{feed:7,search:0,status:'blocked'});
   fails(w,c,/차단은 막힌 이유와 다음 행동/);
-  w.failures=[{what:'대시보드 로그인 만료',blocking:true}];w.nextActions=['대시보드 재로그인'];ok(w,c);
+  w.failures=[{what:'대시보드 로그인 만료',blocking:true}];w.nextActions=['대시보드 재로그인'];w.cause='대시보드 로그인이 풀려 등록을 멈췄어요.';ok(w,c);
 });
 test('회차 진행 파일 견본에 필요한 칸이 다 있다',async()=>{
   const t=await readJSON('templates/run-workspace.example.json');
-  for(const k of ['runId','date','platform','status','startedAt','updatedAt','accountCheck','minutes','cycles','cyclesRun','feedStop','trainingActions','feed','search','funnel','registered','mix','ratioShortfallReason','viewOnlyNotice','reinforcement','paidCalls','held','planChangeProposals','failures','nextActions','shortfallReason','lookFirst'])assert.ok(k in t,k);
+  for(const k of ['runId','date','platform','status','startedAt','updatedAt','accountCheck','minutes','cycles','cyclesRun','feedStop','trainingActions','feed','search','funnel','registered','mix','ratioShortfallReason','viewOnlyNotice','reinforcement','paidCalls','held','planChangeProposals','failures','nextActions','shortfallReason','cause','lookFirst'])assert.ok(k in t,k);
   assert.equal(t.status,'in-progress');assert.ok(!('feedFit' in t));
   for(const k of ['n','fitBefore','trained','trainingSkippedReason','trainingMinutes','fitAfter','refreshed','feedMinutes','seen','opened','feedPassed'])assert.ok(k in t.cycles[0],k);
+});
+test('부분·차단 보고에 원인이 없거나 상태만 적었으면 실패',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  for(const status of ['partial','blocked']){
+    const w=makeRun(c,{status});Object.assign(w,{failures:[{what:'대시보드 로그인 만료',blocking:true}],nextActions:['대시보드에 다시 로그인해 주세요.']});
+    for(const cause of [undefined,'','  ','실행 실패','원인: 오류','차단','원인 미확인','작업이 끝까지 실행되지 못했어요.','실패했어요.','오류가 났어요.','실행에 실패했어요.','중단됨','알 수 없는 오류','목표를 채우지 못했어요.','목표 10개를 채우지 못했습니다.','ETIMEDOUT 오류로 대시보드에 연결하지 못했어요.','HTTP 401 Unauthorized: session expired','TimeoutError: 시간 초과 at run (scripts/run.js:12:3)','대시보드 로그인이 풀렸어요.\n다시 로그인해 주세요.']){w.cause=cause;fails(w,c,/원인\(cause\) 한 줄 필요/)}
+    for(const cause of ['대시보드 로그인이 풀려 등록을 멈췄어요.','원인: 분석 크레딧을 다 써서 멈췄어요.','TikTok 검색이 막혀 더 찾지 못했어요.','정해진 240분 안에 분석을 끝내지 못했어요.','Instagram 로그인이 풀렸어요.','ScrapeCreators 크레딧을 다 써서 멈췄어요.','접속 차단으로 멈췄어요.','Node.js 판이 낮아 검사를 돌리지 못했어요.']){w.cause=cause;ok(w,c)}
+    w.cause='';ok(w,c,{final:false});
+  }
+});
+test('부분·차단 보고의 첫 할 일은 빈 칸일 수 없다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  const w=makeRun(c,{status:'blocked'});Object.assign(w,{failures:[{what:'크레딧 소진',blocking:true}],cause:'분석 크레딧을 다 써서 멈췄어요.'});
+  for(const first of ['',' ',null,{},'실행 실패','없음']){w.nextActions=[first];fails(w,c,/첫 할 일\(nextActions\[0\]\)/)}
+  w.nextActions=['크레딧을 충전할지 정해 주세요.'];ok(w,c);
+  w.nextActions=['할 일: 크레딧을 충전할지 정해 주세요.'];ok(w,c);assert.equal(reportHead(w,c).at(-1),'할 일: 크레딧을 충전할지 정해 주세요.');
+});
+test('정상 완료라도 목표에 못 미쳤으면 이유가 원인 한 줄이어야 한다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  const w=makeRun(c,{feed:7,search:2});
+  for(const reason of ['목표 미달','미달','목표 미달입니다.','no valid candidates']){w.shortfallReason=reason;fails(w,c,/목표\(10개\)에 못 미친 이유/)}
+  w.shortfallReason='기준을 넘는 영상이 적었어요.';ok(w,c);
+  // 부분·차단은 원인(cause)이 첫머리에 나가므로 목표 미달 이유는 기록용으로 자세히 적어도 되지만 비울 수는 없다
+  Object.assign(w,{status:'partial',cause:'분석이 끝나지 않은 영상이 있어요.',nextActions:['대시보드에서 분석을 눌러 주세요.'],shortfallReason:'R-009 분석 실패, Q2 검색은 건너뜀'});ok(w,c);
+  w.shortfallReason='';fails(w,c,/목표\(10개\)에 못 미친 이유/);
+});
+test('보고 첫머리에 판정·원인·할 일이 나온다',async()=>{
+  const c=await makeConfig('tiktok',{dedicated:true});
+  const w=makeRun(c,{status:'blocked'});Object.assign(w,{cause:'원인: 대시보드 로그인이 풀려 등록을 멈췄어요.',nextActions:['대시보드에 다시 로그인해 주세요.','다음 일']});
+  const head=reportHead(w,c);
+  assert.equal(head[0],'판정: 차단');
+  assert.deepEqual(head.slice(-2),['원인: 대시보드 로그인이 풀려 등록을 멈췄어요.','할 일: 대시보드에 다시 로그인해 주세요.']);
+  const short=makeRun(c,{feed:7,search:2});short.shortfallReason='기준을 넘는 영상이 적었어요.';
+  assert.deepEqual(reportHead(short,c).slice(-2),['원인: 기준을 넘는 영상이 적었어요.','할 일: 지금 하실 일은 없어요.']);
+  assert.ok(!reportHead(makeRun(c),c).some(x=>/^(원인|할 일):/.test(x)),'목표를 채운 정상 완료에는 원인 줄이 없다');
+});
+test('오류 문서의 원인 예문은 모두 검사를 통과한다',async()=>{
+  const doc=await fs.readFile(path.join(KIT,'docs/오류와_복구.md'),'utf8');
+  const rows=doc.slice(doc.indexOf('## 보고 모양')).split('\n').filter(x=>x.startsWith('| ')&&!x.startsWith('| 상황')).map(x=>x.split('|').map(y=>y.trim()));
+  assert.ok(rows.length>=8,'예문 표');
+  for(const [,when,cause,action] of rows){assert.ok(plainCause(cause),when+': '+cause);assert.ok(action,when)}
+  for(const must of ['로그인','크레딧','검색','시간'])assert.ok(rows.some(x=>x[2].includes(must)),must);
+  assert.ok((await fs.readFile(path.join(KIT,'templates/final-report.md'),'utf8')).includes('\n원인: '));
+  for(const rel of ['prompts/RESEARCH_ROUTINE.md','templates/aside-routine.md','templates/run-log.md','skills/reference-researcher/SKILL.md'])assert.match(await fs.readFile(path.join(KIT,rel),'utf8'),/원인/,rel);
 });
