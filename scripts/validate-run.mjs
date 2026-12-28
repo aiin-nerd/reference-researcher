@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig,TRAINING_ACTIONS,feedQuota,searchAllowance} from './validate-config.mjs';
+import {validateConfig,TRAINING_ACTIONS,feedQuota,searchAllowance,cardLabels} from './validate-config.mjs';
 import {text,iso} from './validate-evidence.mjs';
 import {parsePostUrl,isMain} from './platform.mjs';
 
@@ -119,8 +119,10 @@ export function validateRun(w,config,{final=false}={}){
  }else need(m.training===0&&m.feed===0,'바퀴 기록 없이 길들이기·피드 시간이 있음');
  need(m.training+m.feed+m.search+(Number.isFinite(m.other)?m.other:0)<=l.maxMinutes+2,'회차 전체 시간이 한도(maxMinutes)를 넘음');
  need(count(w.feed?.seen??0)&&count(w.feed?.opened??0)&&count(w.search?.seen??0)&&Array.isArray(w.search?.queriesRun??[]),'피드/검색 본 수 형식');
- const planQueries=config.discovery.searchPlan.map(p=>p.id);
+ const planQueries=config.discovery.searchPlan.map(p=>p.id), labels=cardLabels(config);
  need((w.search?.queriesRun??[]).every(id=>planQueries.includes(id)),'승인 계획에 없는 검색을 실행함');
+ const extra=w.search?.extraQueries??[];
+ need(Array.isArray(extra)&&(extra.length===0||config.discovery.allowExtraQueries===true)&&extra.every(x=>text(x?.query)&&config.account.pillars.some(p=>p.name===x?.pillar)),'새로 만든 검색어(extraQueries)는 설정에서 허용한 때만, 기둥 이름과 검색어를 함께 적는다');
  const fn=w.funnel??{};
  need(count(fn.collected)&&count(fn.firstCut)&&count(fn.qcPass)&&fn.firstCut<=fn.collected&&fn.qcPass<=fn.firstCut&&reg.length<=fn.qcPass,'수집 ≥ 1차 통과 ≥ 확인 통과 ≥ 등록 순서가 맞아야 함');
  need(fn.collected<=l.maxUniqueVideos,'수집 수가 한도를 넘음');
@@ -142,6 +144,10 @@ export function validateRun(w,config,{final=false}={}){
   need(typeof x.analyzed==='boolean'&&typeof x.verified==='boolean','등록 항목의 분석/재조회 확인 여부 필요');
   need(count(x.analyzeAttempts)&&x.analyzeAttempts<=l.maxAnalyzeAttemptsPerVideo,'같은 영상에 분석을 '+l.maxAnalyzeAttemptsPerVideo+'번 넘게 걸지 않는다 (analyzeAttempts)');
   if(x.analyzed)need(x.analyzeAttempts>=1,'분석이 끝났으면 분석 시도 횟수는 1 이상');
+  if(q.perPillarMin!==undefined){
+   need(x.country==='unknown'||/^[A-Z]{2}$/.test(x.country??''),'등록 항목의 크리에이터 나라(country) 필요');
+   if(x.verified&&labels.length)need(x.labeled===true,'카드에 '+labels.map(k=>({pillar:'콘텐츠 기둥',point:'레퍼런싱 포인트'})[k]).join('·')+' 저장을 재조회로 확인(labeled) 필요');
+  }
   if(x.verified)need(x.analyzed===true&&text(x.cardNo),'재조회 확인 완료는 분석 완료와 카드 번호가 있어야 함');
  }
  need((w.paidCalls??0)>=reg.reduce((n,x)=>n+(count(x?.analyzeAttempts)?x.analyzeAttempts:0),0),'돈이 드는 호출 수(paidCalls)는 분석을 건 횟수(다시 시도 포함)의 합 이상이어야 함');
@@ -176,8 +182,21 @@ export function validateRun(w,config,{final=false}={}){
  if(final){
   const ids=knownIds(w,config);
   need(w.status!=='in-progress','최종 보고에는 정상 완료/부분/차단 중 하나');
-  if(!dedicated)need(text(w.viewOnlyNotice),'보기 전용 설치는 "전용 계정을 쓰지 않아 비율을 지키기 어렵다"는 안내(viewOnlyNotice)를 보고에 남겨야 함');
+  if(!dedicated)need(text(w.viewOnlyNotice),'보기 전용 설치는 "전용 계정을 쓰지 않아 추천 피드를 길들이지 못한다"는 안내(viewOnlyNotice)를 보고에 남겨야 함');
   if(reg.length<q.goalMin)need(w.status==='complete'?plainCause(w.shortfallReason,ids):text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 한국어 한 줄로, "목표 미달"처럼 상태만 적거나 내부 번호·코드 이름을 넣지 않는다. 기준을 낮춰 채우지 않는다');
+  if(q.koreanMaxSharePercent!==undefined&&reg.length>0){
+   // 0 이면 한 개도 담지 않는다. 0 이 아니면 등록이 적은 날에도 한 개는 담을 수 있다
+   const kr=reg.filter(x=>x?.country==='KR').length, max=q.koreanMaxSharePercent===0?0:Math.max(1,Math.floor(reg.length*q.koreanMaxSharePercent/100));
+   need(kr<=max,'한국 계정 등록 수('+kr+'개)가 회차 등록의 '+q.koreanMaxSharePercent+'%('+max+'개)를 넘음');
+  }
+  if(q.perPillarMin!==undefined&&ac.ok===true){
+   const short=config.account.pillars.map(p=>p.name).filter(n=>reg.filter(x=>x?.pillar===n).length<q.perPillarMin);
+   if(short.length){
+    for(const n of short)need(text(w.pillarShortfall?.[n]),'기둥 "'+n+'"을 '+q.perPillarMin+'개 채우지 못한 이유(pillarShortfall) 필요');
+    const used=Math.max(m.training+m.feed+m.search+(Number.isFinite(m.other)?m.other:0),(Date.parse(w.updatedAt)-Date.parse(w.startedAt))/60000);
+    need(used>=l.maxMinutes-l.reserveMinutes||reg.length>=q.maxPerRun||fn.collected>=l.maxUniqueVideos-50||(w.paidCalls??0)>=l.maxPaidAnalyses||w.status!=='complete'&&failures.some(x=>x&&x.blocking===true),'모자란 기둥('+short.join(', ')+')이 있는데 시간이 남음 — 키워드 검색을 더 한다. 막혀서 멈췄으면 failures 에 blocking: true 로 적는다');
+   }
+  }
   if(reg.length>0)need(text(w.lookFirst)&&reg.some(x=>x.cardNo===w.lookFirst||x.videoId===w.lookFirst),'먼저 볼 1개(등록 목록의 카드 번호 또는 영상 ID) 필요');
   if(w.status==='complete'){
    need(ac.ok===true&&reg.length>0&&reg.every(x=>x.analyzed&&x.verified),'정상 완료는 등록한 모든 레퍼런스가 분석·재조회 확인까지 끝나야 함');

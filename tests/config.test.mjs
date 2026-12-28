@@ -133,7 +133,8 @@ test('윈도우 절대 경로도 패키지 폴더로 받는다',async()=>{
 test('분석 한도: 기본 20, 0 은 경고, 상한 40',async()=>{
   const ex=await readJSON('config/account.example.json');
   assert.equal(ex.limits.maxPaidAnalyses,20);assert.equal(ex.limits.maxAnalyzeAttemptsPerVideo,3);
-  let c=await makeConfig('tiktok',{dedicated:true});assert.deepEqual(configWarnings(c),[]);
+  // 권장값을 안 넣은 설정이라 "옛 권장값" 알림 하나만 나온다(그 알림은 pillar-rules 시험에서 본다)
+  let c=await makeConfig('tiktok',{dedicated:true});assert.deepEqual(configWarnings(c).filter(x=>!x.startsWith('옛 권장값')),[]);
   c.limits.maxPaidAnalyses=0;assert.deepEqual(validateConfig(c),[]);assert.ok(configWarnings(c).some(x=>/한 건도 등록되지 않음/.test(x)));
   c.limits.maxPaidAnalyses=10;assert.ok(configWarnings(c).some(x=>/상한까지 등록하지 못할 수 있음/.test(x)));
   c.limits.maxPaidAnalyses=40;assert.deepEqual(validateConfig(c),[]);

@@ -1,0 +1,31 @@
+{
+  "note": "권장값. node scripts/apply-preset.mjs 가 config/account.json 에 넣는다. 목표(goalMin)는 기둥 수 x perPillarMin 으로 계산한다.",
+  "discovery": {
+    "searchSemanticFit": true,
+    "allowExtraQueries": true,
+    "feedPolicy": {
+      "feedSharePercent": 0,
+      "searchSharePercent": 100,
+      "trainingMinutes": 20,
+      "feedMinutes": 40,
+      "feedMinutesMax": 60,
+      "maxCycles": 1
+    }
+  },
+  "selection": {
+    "perPillarMin": 2,
+    "minChannelFit": 3,
+    "minScore": 8,
+    "maxPerRun": 15,
+    "searchRegistrationMax": 15
+  },
+  "limits": {
+    "maxMinutes": 300,
+    "reserveMinutes": 30,
+    "maxUniqueVideos": 1500,
+    "maxRounds": 60,
+    "maxConsecutiveNoNew": 20,
+    "maxPaidAnalyses": 30,
+    "maxAnalyzeAttemptsPerVideo": 3
+  }
+}

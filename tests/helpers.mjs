@@ -122,7 +122,7 @@ export function makeRun(c,{feed=7,search=3,status='complete',cycles=1,stop='feed
     trainingActions:{like:dedicated?12:0,'watch-to-end':dedicated?12:0,'not-interested':dedicated?8:0},
     feed:{seen:180*cycles,opened:24*cycles},search:{queriesRun:['Q1','Q2'],seen:40},
     funnel:{collected:64,firstCut:30,qcPass:Math.max(registered.length,14)},
-    seenVideoIds:[],candidates:[],registered,mix:{feed,search},ratioShortfallReason:'',viewOnlyNotice:dedicated?'':'전용 계정을 쓰지 않아 길들이기를 못 하므로 피드 70 : 검색 30 을 지키기 어렵습니다',
+    seenVideoIds:[],candidates:[],registered,mix:{feed,search},ratioShortfallReason:'',viewOnlyNotice:dedicated?'':'전용 계정을 쓰지 않아 추천 피드를 내 주제로 길들이지 못합니다',
     reinforcement:{watched:dedicated?registered.length:0,liked:dedicated?registered.length:0},
     paidCalls:registered.length,held:[],planChangeProposals:[],failures:[],nextActions:[],
     shortfallReason:registered.length<c.selection.goalMin?'기준을 통과한 영상이 부족했다':'',lookFirst:registered[0]?.cardNo??''};

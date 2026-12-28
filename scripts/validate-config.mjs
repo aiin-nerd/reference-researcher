@@ -11,6 +11,8 @@ import {PLATFORMS,HANDLE,profileUrlMatches,parsePostUrl,isMain} from './platform
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // 키트 공통 기준 — 설치 때 바꾸지 않는다. 바꾸려면 키트 판을 올린다.
 export const STANDARD=Object.freeze({minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:360,feedExtendFactor:1.5,maxCyclesCap:3,maxPaidCap:40,maxAnalyzeAttemptsCap:3});
+export const CARD_LABELS=['pillar','point'];
+export const cardLabels=c=>Array.isArray(c?.dashboard?.cardLabels)?c.dashboard.cardLabels:CARD_LABELS;
 // 피드 몫: 등록 n개 중 피드에서 나와야 하는 수(올림)와 검색으로 채울 수 있는 수(올림)
 export const feedQuota=(n,feedPolicy)=>Math.ceil(n*feedPolicy.feedSharePercent/100);
 export const searchAllowance=(n,feedPolicy)=>Math.ceil(n*feedPolicy.searchSharePercent/100);
@@ -80,7 +82,7 @@ export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) 
  need(obj(r.viewOnly)&&typeof vo.declined==='boolean'&&typeof vo.declinedAt==='string'&&typeof vo.ratioWarningShown==='boolean','research.viewOnly 칸(전용 계정을 거절했는지 기록) 필요');
  if(r.dedicatedAccount===true)need(vo.declined===false,'전용 계정을 쓰면서 거절 표시가 함께 있을 수 없음');
  // 전용 계정이 없으면 "보기만"으로 넘어가지 않는다. 사용자가 끝내 거절한 경우에만 그 선택과 안내 사실을 남기고 보기 전용으로 둔다.
- if(!allowIncomplete&&r.dedicatedAccount!==true)need(vo.declined===true&&iso(vo.declinedAt)&&vo.ratioWarningShown===true,'탐색 전용 계정이 필요함. 사용자가 끝내 거절했을 때만 research.viewOnly 에 거절 시각과 "비율을 지키기 어렵다"는 안내를 했다는 표시를 남기고 보기 전용으로 설치');
+ if(!allowIncomplete&&r.dedicatedAccount!==true)need(vo.declined===true&&iso(vo.declinedAt)&&vo.ratioWarningShown===true,'탐색 전용 계정이 필요함. 사용자가 끝내 거절했을 때만 research.viewOnly 에 거절 시각과 "추천 피드를 길들이지 못한다"는 안내를 했다는 표시를 남기고 보기 전용으로 설치');
  if(r.dedicatedAccount===true){
    need(str(r.accountId)&&HANDLE.test(r.accountId)&&iso(r.confirmedAt),'전용 계정 아이디와 사용자 확인 시각 필요');
    need(!str(s.targetHandle)||!str(r.accountId)||r.accountId.toLowerCase()!==s.targetHandle.toLowerCase(),'전용 계정은 내 실제 계정과 달라야 함');
@@ -121,6 +123,10 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
  need(integer(q.maxPerRun,1,STANDARD.maxPerRunCap),'회차 등록 상한은 1~'+STANDARD.maxPerRunCap);
  need(integer(q.goalMin,1)&&q.goalMin<=q.maxPerRun,'회차 목표는 1 이상, 등록 상한 이하');
  need(integer(q.searchRegistrationMax,0)&&q.searchRegistrationMax<=q.maxPerRun,'검색 경로 등록 상한은 회차 상한 이하');
+ // 선택 칸: 기둥별 최소 등록 수, 한국 계정 등록 비율 상한
+ if(q.perPillarMin!==undefined)need(integer(q.perPillarMin,1,5)&&Array.isArray(s.pillars)&&q.goalMin<=q.maxPerRun&&q.goalMin>=Math.min(q.maxPerRun,q.perPillarMin*s.pillars.length),'기둥별 최소 수(perPillarMin)는 1~5, 회차 목표는 기둥 수 × 기둥별 최소 수 이상');
+ if(q.minChannelFit!==undefined)need(integer(q.minChannelFit,0,3),'계정 적합도 최저점(minChannelFit)은 0~3');
+ if(q.koreanMaxSharePercent!==undefined)need(integer(q.koreanMaxSharePercent,0,100),'한국 계정 등록 비율 상한 0~100');
  need(q.onePerCreatorPerRun===true&&q.verifyFullVideoAndFinalCTA===true,'크리에이터당 1개/영상 끝까지 확인 필수');
  need(arr(q.exclusionRules),'제외 규칙 문자열 배열');
  filled(q.confirmedAt,iso,'선별 기준을 사용자가 확인한 시각 필요');
@@ -138,6 +144,8 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
  for(const k of ['fieldMap','duplicateCheck','registration','analysis','verification','firstRun'])need(obj(b[k]),'dashboard.'+k+' 객체 필요');
  need(['unverified','verified-existing'].includes(b.kind),'대시보드 연결 유형');
  need(['','standard-kit'].includes(b.preset),'dashboard.preset 은 빈 값 또는 standard-kit');
+ // 대시보드가 카드에 저장하는 것: 콘텐츠 기둥(pillar), 레퍼런싱 포인트(point). 칸이 없으면 둘 다 저장하는 것으로 본다
+ if(b.cardLabels!==undefined)need(Array.isArray(b.cardLabels)&&new Set(b.cardLabels).size===b.cardLabels.length&&b.cardLabels.every(x=>CARD_LABELS.includes(x)),'dashboard.cardLabels 는 대시보드가 카드에 저장하는 것만(pillar, point)');
  need(typeof b.ownerConfirmed==='boolean'&&typeof b.loginConfirmed==='boolean'&&typeof b.writeAdapterConfirmed==='boolean','대시보드 확인 표시 형식');
  filled(b.url,safeURL,'대시보드 주소 필요/인증정보 포함 금지');
  if(!allowIncomplete) {
@@ -185,9 +193,11 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
 // 오류는 아니지만 알려야 하는 것
 export function configWarnings(c){
  const w=[];
+ // 6.2.0 전의 설정: 지금 지시문(피드 한 바퀴 뒤 모자란 기둥부터 검색)과 회차 검사(피드 몫)가 서로 어긋난다
+ if(Array.isArray(c?.account?.pillars)&&c.account.pillars.some(x=>str(x?.name))&&c.selection?.perPillarMin===undefined)w.push('옛 권장값 — 기둥마다 최소 개수(selection.perPillarMin)가 없음. node scripts/apply-preset.mjs 로 지금 권장값을 넣고 다시 검사한다');
  if(c?.limits?.maxPaidAnalyses===0)w.push('limits.maxPaidAnalyses 가 0 — 돈이 드는 등록·분석을 하지 않으므로 한 건도 등록되지 않음');
  else if(Number.isInteger(c?.limits?.maxPaidAnalyses)&&Number.isInteger(c?.selection?.maxPerRun)&&c.limits.maxPaidAnalyses<c.selection.maxPerRun)w.push('limits.maxPaidAnalyses 가 회차 등록 상한보다 작음 — 상한까지 등록하지 못할 수 있음');
- if(c?.research?.dedicatedAccount!==true&&c?.research?.viewOnly?.declined===true)w.push('보기 전용 설치 — 길들이기를 못 해 피드 70 : 검색 30 을 지키기 어려움');
+ if(c?.research?.dedicatedAccount!==true&&c?.research?.viewOnly?.declined===true)w.push('보기 전용 설치 — 길들이기를 못 해 추천 피드가 내 주제로 맞춰지지 않음');
  if(c?.discovery?.feedPolicy&&c?.limits&&Number.isInteger(c.discovery.feedPolicy.maxCycles)){const f=c.discovery.feedPolicy;const one=(c.research?.dedicatedAccount===true?f.trainingMinutes:0)+f.feedMinutes;if(one*f.maxCycles+(c.limits.reserveMinutes??0)>c.limits.maxMinutes)w.push('바퀴를 전부 기본 시간으로 돌아도 회차 시간 상한을 넘음 — 시간이 모자라면 바퀴를 덜 돌고 그 사실을 보고함');}
  return w;
 }

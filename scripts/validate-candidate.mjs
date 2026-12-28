@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig} from './validate-config.mjs';
+import {validateConfig,cardLabels} from './validate-config.mjs';
 import {digest,text,iso,contains,normalize,validateEvidence} from './validate-evidence.mjs';
 import {HANDLE,parsePostUrl,isMain} from './platform.mjs';
 
@@ -72,11 +72,19 @@ export function validateCandidate(c,config) {
  need(okBreakdown,'점수 내역(channelFit 0~3, reproducible 0~2, viral 0~2, format 0~2, pillarGap 0~1) 필요');
  if(okBreakdown){
   need(Object.keys(BREAKDOWN).reduce((n,k)=>n+sb[k],0)===c.score,'점수 합계가 내역과 다름');
+  if(q.minChannelFit!==undefined)need(sb.channelFit>=q.minChannelFit,'계정 적합도 미달: channelFit '+sb.channelFit+'점, 최저 '+q.minChannelFit+'점. 다른 점수가 높아도 등록하지 않는다');
   need(sb.viral===viral,'바이럴 점수는 조회수 기준에서 계산한 값이어야 함 (한 가지 충족 1점, 두 가지 모두 충족 2점, 조회수 미확인 0점)');
  }
  if(!Number.isFinite(c.score)||c.score<q.minScore||c.score>10)errors.push('선별 점수 미달/형식 오류');
  for(const k of ['opening','middle','ending','ctaDestination'])need(text(c.qc?.[k]),'영상 확인 '+k+' 관찰 필요');
  if(c.dashboardNote!==undefined)need(text(c.dashboardNote)&&c.dashboardNote.length<=300,'대시보드 메모는 300자 이하');
+
+ // 기둥별 최소 수를 쓰는 설치: 크리에이터 나라, 그리고 대시보드가 받으면 카드에 함께 저장할 레퍼런싱 포인트
+ if(q.perPillarMin!==undefined){
+  const lines=text(c.point)?c.point.split('\n').map(x=>x.trim()).filter(Boolean):[];
+  if(cardLabels(config).includes('point')||c.point!==undefined)need(lines.length>=3&&lines.length<=4&&c.point.length<=700,'레퍼런싱 포인트(point)는 줄바꿈으로 나눈 3~4줄, 700자 이하');
+  need(c.country==='unknown'||/^[A-Z]{2}$/.test(c.country??''),'크리에이터 나라(country)는 두 글자(예: US, KR) 또는 unknown');
+ }
 
  // 승인 계획 연결
  need(f.planSHA256===config.discovery.planSHA256,'후보 검토 당시의 승인 검색 계획과 불일치');
@@ -92,7 +100,9 @@ export function validateCandidate(c,config) {
  need(new Set(ids).size===ids.length&&['opening','middle','ending'].every(s=>observations.some(o=>o?.section===s)),'시작/중간/끝 고유 관찰 필요');
  const body=observations.map(o=>o?.text??'').join('\n');
  // 검색 후보는 승인 주제 낱말이 원본 관찰에 있어야 한다. 피드 후보는 낱말 대신 의미 적합 설명(review.semanticFit)으로 본다.
- if(c.source==='search')need(plan.anchorTerms.some(t=>contains(body,t)),'원본 관찰에 승인 주제 앵커 없음; 보류 후 의미 검토');
+ // discovery.searchSemanticFit 이 켜져 있으면 낱말이 없는 검색 후보도 의미 적합 설명으로 볼 수 있다(다른 분야·다른 언어 영상).
+ const anchored=plan.anchorTerms.some(t=>contains(body,t)), bySense=c.source==='feed'||c.source==='search'&&!anchored&&config.discovery.searchSemanticFit===true;
+ if(c.source==='search'&&!bySense)need(anchored,'원본 관찰에 승인 주제 앵커 없음; 보류 후 의미 검토');
  need(!plan.excludedTerms.some(t=>contains(body,t)),'원본 관찰에 제외 단어; 자동 등록 금지');
 
  // 별도 반대 검토
@@ -105,8 +115,8 @@ export function validateCandidate(c,config) {
  for(const k of ['audienceProblem','directionReason','counterargument','resolution'])need(text(r[k]),'검토 '+k+' 근거 필요');
  const refsOk=Array.isArray(r.evidenceRefs)&&r.evidenceRefs.length>=3&&new Set(r.evidenceRefs).size===r.evidenceRefs.length&&r.evidenceRefs.every(id=>ids.includes(id))&&['opening','middle','ending'].every(s=>observations.some(o=>o?.section===s&&r.evidenceRefs.includes(o.id)));
  need(refsOk,'검토가 원본 시작/중간/끝 관찰을 참조해야 함');
- if(c.source==='feed'){
-  need(nonTrivial(r.semanticFit,plan,f.pillar),'피드 후보는 원본 영상 관찰에 근거한 의미 적합 설명(review.semanticFit, 30자 이상·계획 문구 복사 금지) 필요');
+ if(bySense){
+  need(nonTrivial(r.semanticFit,plan,f.pillar),(c.source==='feed'?'피드 후보는':'승인 낱말이 없는 검색 후보는')+' 원본 영상 관찰에 근거한 의미 적합 설명(review.semanticFit, 30자 이상·계획 문구 복사 금지) 필요');
   need(Array.isArray(r.semanticFitRefs)&&r.semanticFitRefs.length>0&&r.semanticFitRefs.every(id=>ids.includes(id)),'의미 적합 설명이 가리키는 원본 관찰 ID(review.semanticFitRefs) 필요');
  }
  const rules=[...new Set([...config.account.avoid,...config.account.strategy.doNotPursue,...config.selection.exclusionRules,...plan.excludedTerms])];

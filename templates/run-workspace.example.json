@@ -53,6 +53,7 @@
   },
   "search": {
     "queriesRun": [],
+    "extraQueries": [],
     "seen": 0
   },
   "funnel": {
@@ -79,6 +80,7 @@
   "failures": [],
   "nextActions": [],
   "shortfallReason": "",
+  "pillarShortfall": {},
   "cause": "",
   "lookFirst": ""
 }

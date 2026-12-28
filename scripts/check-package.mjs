@@ -8,13 +8,13 @@ import {validateConfig} from './validate-config.mjs';
 import {isMain} from './platform.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export const required=[".gitignore","CHANGELOG.md","CHECK_WINDOWS.cmd","README.md","START_PROMPT.md","VERSION","package.json","설치.md",
- "config/account.example.json",
- "docs/검증_결과.md","docs/검증체크리스트.md","docs/계정분석과_방향설정.md","docs/대시보드_연결.md","docs/대시보드_연결_통합판.md","docs/연동_사전점검.md","docs/오류와_복구.md","docs/주제적합성_검증.md","docs/출처와_지원범위.md","docs/탐색과_길들이기.md",
+ "config/account.example.json","config/preset.json",
+ "docs/검증_결과.md","docs/실전도구.md","docs/검증체크리스트.md","docs/계정분석과_방향설정.md","docs/대시보드_연결.md","docs/대시보드_연결_통합판.md","docs/연동_사전점검.md","docs/오류와_복구.md","docs/주제적합성_검증.md","docs/출처와_지원범위.md","docs/탐색과_길들이기.md",
  "logs/README.md","prompts/RESEARCH_ROUTINE.md",
- "scripts/check-package.mjs","scripts/platform.mjs","scripts/seal-analysis.mjs","scripts/validate-candidate.mjs","scripts/validate-config.mjs","scripts/validate-evidence.mjs","scripts/validate-run.mjs",
+ "scripts/apply-preset.mjs","scripts/check-package.mjs","scripts/platform.mjs","scripts/seal-analysis.mjs","scripts/sync-pillars.mjs","scripts/validate-candidate.mjs","scripts/validate-config.mjs","scripts/validate-evidence.mjs","scripts/validate-run.mjs",
  "skills/reference-researcher/SKILL.md",
  "templates/account-observations.example.json","templates/aside-routine.md","templates/candidate.example.json","templates/final-report.md","templates/run-log.md","templates/run-workspace.example.json","templates/search-plan.example.json",
- "tests/candidate.test.mjs","tests/config.test.mjs","tests/evidence.test.mjs","tests/helpers.mjs","tests/package.test.mjs","tests/run.test.mjs",
+ "tests/candidate.test.mjs","tests/config.test.mjs","tests/evidence.test.mjs","tests/helpers.mjs","tests/package.test.mjs","tests/run.test.mjs","tests/pillar-rules.test.mjs",
  "tools/release.mjs"];
 if(isMain(import.meta.url)){
 const errors=[];

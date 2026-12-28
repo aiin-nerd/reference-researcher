@@ -18,7 +18,7 @@ test('배포 원본 점검(--distribution): 목록 밖 파일이 없다',()=>{
 });
 test('VERSION · CHANGELOG · package.json 의 판이 같다',async()=>{
   const v=(await read('VERSION')).trim();
-  assert.equal(v,'6.1.1');
+  assert.equal(v,'6.2.0');
   assert.ok((await read('CHANGELOG.md')).includes('## '+v));
   const pkg=await readJSON('package.json');
   assert.equal(pkg.version,v);assert.equal(pkg.scripts.test,'node --test tests/*.test.mjs');
@@ -71,12 +71,12 @@ test('6.1.0 규칙이 문서에 들어 있고 옛 숫자가 남아 있지 않다
   for(const rel of required){
     if(rel.startsWith('tests/')||rel==='CHANGELOG.md'||rel==='docs/검증_결과.md')continue;
     const text=await read(rel);
-    assert.ok(!/115분|최대 115|목표일 뿐|3바퀴|300분/.test(text),rel+' 에 옛 숫자·문구');
+    assert.ok(!/115분|최대 115|목표일 뿐|3바퀴/.test(text),rel+' 에 옛 숫자·문구');
   }
   const routine=await read('prompts/RESEARCH_ROUTINE.md');
-  for(const must of ['리서치용 계정으로 로그인해 주세요','기본 240분','(기본 2)바퀴','다시 길들이기 → 피드 새로 받기','바퀴를 다 쓰고도','ratioShortfallReason','limits.maxPaidAnalyses`(기본 20)','limits.maxAnalyzeAttemptsPerVideo`(3)','시간보다 정확함이 우선','보기 전용 설치','feedStop.reason'])assert.ok(routine.includes(must),must);
+  for(const must of ['리서치용 계정으로 로그인해 주세요','300분, 최대 5시간','selection.perPillarMin','selection.koreanMaxSharePercent','pillarShortfall','search.extraQueries','sync-pillars.mjs','레퍼런싱 포인트','limits.maxPaidAnalyses`(30)','limits.maxAnalyzeAttemptsPerVideo`(3)','시간보다 정확함이 우선','보기 전용 설치','feedStop.reason'])assert.ok(routine.includes(must),must);
   const install=await read('설치.md');
-  for(const must of ['"보기만"으로 넘어가지 않는다','리서치용 계정으로 로그인해 달라고 요청한다','끝내 리서치용 계정을 쓰지 않겠다고 할 때만','ratioWarningShown','최대 2바퀴','240분','한 줄로 알리기만 한다','limits.maxPaidAnalyses: 20'])assert.ok(install.includes(must),must);
+  for(const must of ['"보기만"으로 넘어가지 않는다','리서치용 계정으로 로그인해 달라고 요청한다','끝내 리서치용 계정을 쓰지 않겠다고 할 때만','ratioWarningShown','기둥마다 하루 최소 2개','최대 300분','한 줄로 알리기만 한다','limits.maxPaidAnalyses: 30','apply-preset.mjs'])assert.ok(install.includes(must),must);
   assert.ok(!install.includes('몇 건까지 써도 되나요'),'크레딧 건수 질문이 남아 있음');
   for(const rel of ['docs/탐색과_길들이기.md','docs/오류와_복구.md','docs/검증체크리스트.md','templates/aside-routine.md','skills/reference-researcher/SKILL.md','README.md']){
     const text=await read(rel);
@@ -84,6 +84,20 @@ test('6.1.0 규칙이 문서에 들어 있고 옛 숫자가 남아 있지 않다
     assert.ok(/2바퀴|바퀴 수/.test(text),rel+' 바퀴 규칙');
   }
   for(const must of ['바퀴','피드 n개 : 검색 n개','바퀴별 적합 비율'])assert.ok((await read('templates/final-report.md')).includes(must),must);
+});
+test('6.2.0: 대시보드마다 다른 것(cardLabels)과 소식 남기기가 문서에 들어 있다',async()=>{
+  const has=async(rel,list)=>{const text=await read(rel);for(const must of list)assert.ok(text.includes(must),rel+' 에 '+must)};
+  await has('prompts/RESEARCH_ROUTINE.md',['dashboard.cardLabels','kit.modules.pillars','견본일 수 있다','대시보드에 소식을 남긴다','옛 권장값','"country"','"labeled"']);
+  await has('docs/대시보드_연결_통합판.md',['kit.modules','cardLabels','"action": "report"','"source": "레퍼런스 리서처"','"staleAfterHours": 50','"resolve": ["run"]','404 면 인박스가 꺼진 것','설정에 없는 콘텐츠 기둥이에요','"action": "label"','0.25.0']);
+  await has('설치.md',['dashboard.cardLabels','["point"]','discovery.seedHandles','docs/실전도구.md','0 이면 한 개도 담지 않는다']);
+  await has('docs/오류와_복구.md',['apply-preset.mjs','옛 권장값','limits.maxPaidAnalyses`(권장 30)']);
+  await has('docs/대시보드_연결.md',['dashboard.cardLabels']);
+  await has('templates/aside-routine.md',['소식']);
+  const {required}=await import('../scripts/check-package.mjs');
+  for(const rel of required){
+    if(rel.startsWith('tests/')||rel==='CHANGELOG.md'||rel==='docs/검증_결과.md')continue;
+    assert.ok(!/비율을 지키기 어렵|기본 20\)|검색 몫\(30%\)/.test(await read(rel)),rel+' 에 6.1 문구');
+  }
 });
 test('"학생" 표현과 옛 설정 이름이 배포 문서에 남아 있지 않다',async()=>{
   const {required}=await import('../scripts/check-package.mjs');

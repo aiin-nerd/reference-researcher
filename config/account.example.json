@@ -113,6 +113,7 @@
   "dashboard": {
     "kind": "unverified",
     "preset": "",
+    "cardLabels": ["pillar", "point"],
     "url": "",
     "destinationMenu": "",
     "destinationArea": "",
