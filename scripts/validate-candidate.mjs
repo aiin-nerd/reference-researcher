@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig,cardLabels} from './validate-config.mjs';
+import {validateConfig,cardLabels,FACTORS} from './validate-config.mjs';
 import {digest,text,iso,contains,normalize,validateEvidence} from './validate-evidence.mjs';
 import {HANDLE,parsePostUrl,isMain} from './platform.mjs';
 
@@ -83,6 +83,11 @@ export function validateCandidate(c,config) {
  if(q.perPillarMin!==undefined){
   const lines=text(c.point)?c.point.split('\n').map(x=>x.trim()).filter(Boolean):[];
   if(cardLabels(config).includes('point')||c.point!==undefined)need(lines.length>=3&&lines.length<=4&&c.point.length<=700,'레퍼런싱 포인트(point)는 줄바꿈으로 나눈 3~4줄, 700자 이하');
+  if(cardLabels(config).includes('factors')||c.factors!==undefined){
+   const fs_=Array.isArray(c.factors)?c.factors:[], ok=fs_.length>=1&&fs_.length<=3&&new Set(fs_).size===fs_.length&&fs_.every(x=>Object.hasOwn(FACTORS,x));
+   need(ok,'결정 요인(factors)은 '+Object.keys(FACTORS).join('·')+' 중 1~3개, 가장 컸던 것부터');
+   if(ok&&lines.length)need(fs_.every(x=>lines.some(t=>t.startsWith(FACTORS[x]+':'))),'레퍼런싱 포인트에 고른 요인마다 "요인 이름: "으로 시작하는 줄이 하나씩 있어야 함');
+  }
   need(c.country==='unknown'||/^[A-Z]{2}$/.test(c.country??''),'크리에이터 나라(country)는 두 글자(예: US, KR) 또는 unknown');
  }
 

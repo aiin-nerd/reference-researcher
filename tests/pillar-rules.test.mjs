@@ -52,7 +52,7 @@ test('새로 만든 검색어는 기둥 이름과 함께 적는다',()=>{
 function candidate(){
  const p=lineOf(names[2]);
  const c={platform:'instagram',source:'search',region:'KR',country:'KR',videoId:'TESTVIDEO77',account:'bakery.owner',url:'https://www.instagram.com/reel/TESTVIDEO77/',views:900000,medianViews:50000,likes:9000,comments:300,score:8,scoreBreakdown:{channelFit:3,reproducible:1,viral:2,format:2,pillarGap:0},pillar:p.pillar,
-  point:'새벽 준비를 숫자로 열어요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
+  factors:['hook'],point:'후킹: 새벽 준비를 숫자로 열어요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
   qc:{opening:'가게 불을 켠다',middle:'반죽을 한다',ending:'첫 손님이 온다',ctaDestination:'없음'},
   fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,adaptation:'새 메뉴 내는 날로 바꾼다',decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256}};
  c.evidence={sourceUrl:c.url,observations:[{id:'a',section:'opening',locator:'0초',text:'새벽 네 시, 가게 불을 켠다'},{id:'b',section:'middle',locator:'10초',text:'반죽을 치대고 오븐에 넣는다'},{id:'c',section:'ending',locator:'25초',text:'첫 손님이 빵을 받아 간다'}]};
@@ -122,6 +122,14 @@ test('cardLabels: 칸이 없으면 둘 다, 있으면 적힌 것만, 틀린 값�
  for(const v of [undefined,['pillar','point'],['point'],[]])assert.deepEqual(validateConfig(withLabels(v)),[]);
  for(const v of ['point',['기둥'],['point','point'],{point:true}])assert.ok(validateConfig(withLabels(v)).some(e=>e.includes('cardLabels')),JSON.stringify(v));
 });
+test('결정 요인: 1~3개, 정해진 이름만, 요인마다 포인트에 줄이 있어야 한다. 받지 않는 대시보드면 없어도 된다(6.3.0)',()=>{
+ const run=(change,labels)=>{const x=candidate();change(x.c);x.seal();return validateCandidate(x.c,labels?withLabels(labels):cfg)};
+ const on=['pillar','point','factors'];
+ assert.deepEqual(run(()=>{},on),[]);
+ for(const bad of [undefined,[],['훅'],['hook','hook'],['hook','topic','format','etc']])assert.ok(run(c=>{if(bad)c.factors=bad;else delete c.factors},on).some(e=>e.includes('결정 요인')),JSON.stringify(bad));
+ assert.ok(run(c=>{c.factors=['hook','topic']},on).some(e=>e.includes('요인 이름')));
+ assert.deepEqual(run(c=>{delete c.factors},['pillar','point']),[]);
+});
 test('기둥을 끈 대시보드(point 만): 포인트 저장 확인은 필요하고, 기둥 맞추기는 하지 않는다',()=>{
  const c=withLabels(['point']), reg=full();
  assert.deepEqual(validateRun(run(reg),c,{final:true}),[]);
@@ -153,7 +161,7 @@ test('한국 계정 0%는 한 개도 담지 않는다. 0이 아니면 등록이 
 
 // ── 이미 쓰던 설정을 새 판으로 올릴 때 ──
 test('옛 설정은 경고로 알리고, 권장값을 넣으면 사라진다. 바뀐 칸을 보여 준다',async()=>{
- const old=await makeConfig('instagram',{dedicated:true});
+ const old=await makeConfig('instagram',{dedicated:true});old.selection.minScore=7;
  assert.deepEqual(validateConfig(old),[]);
  assert.ok(configWarnings(old).some(w=>w.startsWith('옛 권장값')));
  const next=applyPreset(old,await readJSON('config/preset.json'));

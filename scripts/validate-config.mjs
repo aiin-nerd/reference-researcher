@@ -11,8 +11,10 @@ import {PLATFORMS,HANDLE,profileUrlMatches,parsePostUrl,isMain} from './platform
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // 키트 공통 기준 — 설치 때 바꾸지 않는다. 바꾸려면 키트 판을 올린다.
 export const STANDARD=Object.freeze({minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:360,feedExtendFactor:1.5,maxCyclesCap:3,maxPaidCap:40,maxAnalyzeAttemptsCap:3});
-export const CARD_LABELS=['pillar','point'];
-export const cardLabels=c=>Array.isArray(c?.dashboard?.cardLabels)?c.dashboard.cardLabels:CARD_LABELS;
+export const CARD_LABELS=['pillar','point','factors'];
+export const cardLabels=c=>Array.isArray(c?.dashboard?.cardLabels)?c.dashboard.cardLabels:['pillar','point'];
+// 결정 요인: 후킹 / 대본 구조 / 주제 / 형식 / 기타. 대시보드 레퍼런싱 요소의 칸 이름과 같다
+export const FACTORS=Object.freeze({hook:'후킹',structure:'대본 구조',topic:'주제',format:'형식',etc:'기타'});
 // 피드 몫: 등록 n개 중 피드에서 나와야 하는 수(올림)와 검색으로 채울 수 있는 수(올림)
 export const feedQuota=(n,feedPolicy)=>Math.ceil(n*feedPolicy.feedSharePercent/100);
 export const searchAllowance=(n,feedPolicy)=>Math.ceil(n*feedPolicy.searchSharePercent/100);
@@ -144,8 +146,8 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
  for(const k of ['fieldMap','duplicateCheck','registration','analysis','verification','firstRun'])need(obj(b[k]),'dashboard.'+k+' 객체 필요');
  need(['unverified','verified-existing'].includes(b.kind),'대시보드 연결 유형');
  need(['','standard-kit'].includes(b.preset),'dashboard.preset 은 빈 값 또는 standard-kit');
- // 대시보드가 카드에 저장하는 것: 콘텐츠 기둥(pillar), 레퍼런싱 포인트(point). 칸이 없으면 둘 다 저장하는 것으로 본다
- if(b.cardLabels!==undefined)need(Array.isArray(b.cardLabels)&&new Set(b.cardLabels).size===b.cardLabels.length&&b.cardLabels.every(x=>CARD_LABELS.includes(x)),'dashboard.cardLabels 는 대시보드가 카드에 저장하는 것만(pillar, point)');
+ // 대시보드가 카드에 저장하는 것: 콘텐츠 기둥(pillar), 레퍼런싱 포인트(point), 결정 요인(factors, 0.27.0 부터). 칸이 없으면 기둥과 포인트를 저장하는 것으로 본다
+ if(b.cardLabels!==undefined)need(Array.isArray(b.cardLabels)&&new Set(b.cardLabels).size===b.cardLabels.length&&b.cardLabels.every(x=>CARD_LABELS.includes(x)),'dashboard.cardLabels 는 대시보드가 카드에 저장하는 것만(pillar, point, factors)');
  need(typeof b.ownerConfirmed==='boolean'&&typeof b.loginConfirmed==='boolean'&&typeof b.writeAdapterConfirmed==='boolean','대시보드 확인 표시 형식');
  filled(b.url,safeURL,'대시보드 주소 필요/인증정보 포함 금지');
  if(!allowIncomplete) {

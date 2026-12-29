@@ -101,7 +101,7 @@
     "minVsMedian": 5,
     "viewsRule": "either",
     "missingViewsMinLikes": 5000,
-    "minScore": 7,
+    "minScore": 8,
     "goalMin": 10,
     "maxPerRun": 15,
     "searchRegistrationMax": 15,
@@ -113,7 +113,7 @@
   "dashboard": {
     "kind": "unverified",
     "preset": "",
-    "cardLabels": ["pillar", "point"],
+    "cardLabels": ["pillar", "point", "factors"],
     "url": "",
     "destinationMenu": "",
     "destinationArea": "",

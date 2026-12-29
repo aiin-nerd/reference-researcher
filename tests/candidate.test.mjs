@@ -49,7 +49,7 @@ test('조회수 기준: 20만 이상이면 중앙값을 못 쟀어도 이유를 
 });
 test('조회수를 끝내 못 본 예외는 좋아요 기준과 이유가 있어야 하고 바이럴 점수는 0',async()=>{
   const c=await makeConfig();const cand=makeCandidate(c,'search');
-  Object.assign(cand,{views:null,medianViews:null,likes:c.selection.missingViewsMinLikes,viewsUnverifiedReason:'프로필 조회수 표시가 보이지 않음',score:7,scoreBreakdown:{channelFit:3,reproducible:2,viral:0,format:2,pillarGap:0}});
+  Object.assign(cand,{views:null,medianViews:null,likes:c.selection.missingViewsMinLikes,viewsUnverifiedReason:'프로필 조회수 표시가 보이지 않음',score:8,scoreBreakdown:{channelFit:3,reproducible:2,viral:0,format:2,pillarGap:1}});
   assert.deepEqual(validateCandidate(review(cand,c),c),[]);
   cand.likes=c.selection.missingViewsMinLikes-1;fails(review(cand,c),c,/조회수 미확인 예외/);
 });
