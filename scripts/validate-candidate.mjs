@@ -96,6 +96,7 @@ export function validateCandidate(c,config) {
    const keys=Object.keys(ELEMENTS), ok=!!c.grades&&typeof c.grades==='object'&&Object.keys(c.grades).length===keys.length&&keys.every(k=>GRADES.includes(c.grades[k]));
    need(ok,'다섯 칸 채점(grades)은 '+keys.join('·')+' 를 모두 상·중·하로 적기');
    if(ok&&lines.length)need(keys.filter(k=>c.grades[k]==='상').every(k=>lines.some(t=>t.startsWith(ELEMENTS[k]+':'))),'레퍼런싱 포인트에 상인 칸마다 "칸 이름: "으로 시작하는 줄이 하나씩 있어야 함');
+   if(ok&&c.grades.format==='상'&&lines.some(t=>t.startsWith('형식:')))need(lines.some(t=>/^형식:\s*[^.]{2,20}\.\s+\S/.test(t)),'형식 줄은 "형식: 포맷 이름. 한 문장" 꼴로 적기(포맷 이름은 2~20자)');
   }
   need(c.country==='unknown'||/^[A-Z]{2}$/.test(c.country??''),'크리에이터 나라(country)는 두 글자(예: US, KR) 또는 unknown');
  }

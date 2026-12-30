@@ -132,6 +132,9 @@ test('다섯 칸 채점: 모두 상·중·하, 상인 칸마다 포인트에 줄
  assert.ok(validateConfig(withLabels(['pillar','point','factors'])).some(e=>e.includes('grades 로 바꾸기')));
  assert.ok(run(c=>{c.grades=G({line:'상',topic:'상'})},on).some(e=>e.includes('칸 이름')));
  assert.deepEqual(run(c=>{delete c.grades},['pillar','point']),[]);
+ const fmt=line=>run(c=>{c.grades=G({format:'상'});c.point=line+'\n내 계정에서는: 견본 소재로 해 본다.'},on);
+ assert.deepEqual(fmt('형식: 소문 직접 검증. 소문을 직접 재 보고 숫자는 끝에 알려 줘요.'),[]);
+ assert.ok(fmt('형식: 소문을 직접 재 보고 진짜 숫자는 맨 끝에 가서야 알려 주는 영상이에요').some(e=>e.includes('포맷 이름')));
 });
 test('기둥을 끈 대시보드(point 만): 포인트 저장 확인은 필요하고, 기둥 맞추기는 하지 않는다',()=>{
  const c=withLabels(['point']), reg=full();
