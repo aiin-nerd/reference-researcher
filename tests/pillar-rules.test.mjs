@@ -52,8 +52,7 @@ test('새로 만든 검색어는 기둥 이름과 함께 적는다',()=>{
 function candidate(){
  const p=lineOf(names[2]);
  const c={platform:'instagram',source:'search',region:'KR',country:'KR',videoId:'TESTVIDEO77',account:'bakery.owner',url:'https://www.instagram.com/reel/TESTVIDEO77/',views:900000,medianViews:50000,likes:9000,comments:300,score:8,scoreBreakdown:{channelFit:3,reproducible:1,viral:2,format:2,pillarGap:0},pillar:p.pillar,
-  templateTry:{fills:['아침 6시','만두 천 개'],filled:'아침 6시에 만두 천 개를 굽습니다'},
-  grades:{visual:'중',line:'상',format:'하',structure:'하',topic:'중'},point:'멘트 후킹: “새벽 4시에 빵 200개를 굽습니다.” → “[남들 다 자는 시각]에 [놀랄 만큼 많은 양]을 굽습니다” 숫자 두 개라 얼마나 바쁜지 그려져요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
+  grades:{visual:'중',line:'상',format:'하',structure:'하',topic:'중'},point:'멘트 후킹: “새벽 4시에 빵 200개를 굽습니다.” → “[이른 시각]에 [많은 숫자]를 합니다” 숫자 두 개라 얼마나 바쁜지 그려져요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
   qc:{opening:'가게 불을 켠다',middle:'반죽을 한다',ending:'첫 손님이 온다',ctaDestination:'없음'},
   fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,adaptation:'새 메뉴 내는 날로 바꾼다',decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256,
    closestExample:{url:cfg.discovery.pillarGuides.find(g=>g.pillar===p.pillar).examples[0].url,sameReason:'새벽 준비를 그대로 보여 줘서 가게 주인의 하루가 궁금한 사람이 본다'}}};
@@ -140,12 +139,6 @@ test('다섯 칸 채점: 모두 상·중·하, 상인 칸마다 포인트에 줄
  assert.deepEqual(part('visual','시각 후킹: 건드리면 반응하는 화면. 누르자 넘어져서 진짜처럼 보여요. 결과물을 손으로 건드려요.'),[]);
  assert.ok(part('visual','시각 후킹: 손으로 화면을 건드려요.').some(e=>e.includes('장치 이름')));
  for(const bad of ['숫자로 열어요.','“문장만 있어요.” 궁금해요.','“문장.” → “빈칸이 없는 템플릿” 궁금해요.'])assert.ok(part('line','멘트 후킹: '+bad).some(e=>e.includes('빈칸 템플릿')),bad);
- // 템플릿은 다른 소재로 채워 봤을 때 말이 되어야 한다(6.9.0). 못 바꾸는 사연이면 이유를 적고 문장만 둔다
- const tpl=(t,fills,filled)=>run(c=>{c.grades=G({line:'상'});c.point='멘트 후킹: “사람들이 이 만두 기계를 버리고 있어요.” → “'+t+'” 왜 버리는지 궁금해요.\n내 계정에서는: 견본 소재로 해 본다.';c.templateTry=fills?{fills,filled}:undefined},on);
- assert.deepEqual(tpl('사람들이 이 [한창 유행하는 물건]을 버리고 있어요',['에어프라이어'],'사람들이 이 에어프라이어를 버리고 있어요'),[]);
- for(const [t,f,w,why] of [['사람들이 이 [한창 유행하는 물건] 버리고 있어요',['에어프라이어'],'사람들이 이 에어프라이어를 버리고 있어요','채운 문장'],['사람들이 이 [한창 유행하는 물건]를 버리고 있어요',['에어프라이어'],'사람들이 이 에어프라이어를 버리고 있어요','조사를'],['사람들이 이 [대상]을 버리고 있어요',['에어프라이어'],'사람들이 이 에어프라이어를 버리고 있어요','알 수 없다'],['만약 [한창 유행하는 물건]을 버리면 어떻게 될까요',['에어프라이어'],'만약 에어프라이어를 버리면 어떻게 될까요','보탰다'],['사람들이 이 [한창 유행하는 물건]을 버리고 있어요',['만두 기계'],'사람들이 이 만두 기계를 버리고 있어요','소재 그대로'],['사람들이 이 [한창 유행하는 물건]을 버리고 있어요',null,null,'채워 본 것']])assert.ok(tpl(t,f,w).some(e=>e.includes(why)),t+' / '+why);
- const story=y=>run(c=>{c.grades=G({line:'상'});c.point='멘트 후킹: “다른 아빠가 자기 딸은 어제 태어났다고 했어요.” 둘이 무슨 사이가 될지 궁금해요.\n내 계정에서는: 견본 소재로 해 본다.';c.templateTry=y},on);
- assert.deepEqual(story({none:'그 사람이 겪은 일 하나라 다른 소재로 바꿀 수 없다'}),[]); assert.ok(story(undefined).some(e=>e.includes('빈칸 템플릿')));
  assert.ok(fmt('형식: 소문을 직접 재 보고 진짜 숫자는 맨 끝에 가서야 알려 주는 영상이에요').some(e=>e.includes('포맷 이름')));
 });
 test('기둥을 끈 대시보드(point 만): 포인트 저장 확인은 필요하고, 기둥 맞추기는 하지 않는다',()=>{
