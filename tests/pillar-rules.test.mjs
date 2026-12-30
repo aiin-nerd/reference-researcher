@@ -52,7 +52,7 @@ test('새로 만든 검색어는 기둥 이름과 함께 적는다',()=>{
 function candidate(){
  const p=lineOf(names[2]);
  const c={platform:'instagram',source:'search',region:'KR',country:'KR',videoId:'TESTVIDEO77',account:'bakery.owner',url:'https://www.instagram.com/reel/TESTVIDEO77/',views:900000,medianViews:50000,likes:9000,comments:300,score:8,scoreBreakdown:{channelFit:3,reproducible:1,viral:2,format:2,pillarGap:0},pillar:p.pillar,
-  grades:{visual:'중',line:'상',format:'하',structure:'하',topic:'중'},point:'멘트 후킹: 새벽 준비를 숫자로 열어요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
+  grades:{visual:'중',line:'상',format:'하',structure:'하',topic:'중'},point:'멘트 후킹: “새벽 4시에 빵 200개를 굽습니다.” → “[이른 시각]에 [많은 숫자]를 합니다” 숫자 두 개라 얼마나 바쁜지 그려져요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
   qc:{opening:'가게 불을 켠다',middle:'반죽을 한다',ending:'첫 손님이 온다',ctaDestination:'없음'},
   fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,adaptation:'새 메뉴 내는 날로 바꾼다',decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256,
    closestExample:{url:cfg.discovery.pillarGuides.find(g=>g.pillar===p.pillar).examples[0].url,sameReason:'새벽 준비를 그대로 보여 줘서 가게 주인의 하루가 궁금한 사람이 본다'}}};
@@ -135,6 +135,10 @@ test('다섯 칸 채점: 모두 상·중·하, 상인 칸마다 포인트에 줄
  const fmt=line=>run(c=>{c.grades=G({format:'상'});c.point=line+'\n내 계정에서는: 견본 소재로 해 본다.'},on);
  assert.deepEqual(fmt('형식: 소문 직접 검증. 소문 보여 주기 → 똑같이 따라 하기 → 사실인지 판정하기. 답이 끝에 나와서 끝까지 보게 돼요.'),[]);
  for(const bad of ['소문을 직접 재 보고 숫자는 끝에 알려 줘요.','소문 보여 주기 → 판정하기. 답이 끝에 나와요.','소문 보여 주기 → 따라 하기 → 판정하기'])assert.ok(fmt('형식: 소문 직접 검증. '+bad).some(e=>e.includes('포맷 이름')),bad);
+ const part=(k,line)=>run(c=>{c.grades=G({[k]:'상'});c.point=line+'\n내 계정에서는: 견본 소재로 해 본다.'},on);
+ assert.deepEqual(part('visual','시각 후킹: 건드리면 반응하는 화면. 누르자 넘어져서 진짜처럼 보여요. 결과물을 손으로 건드려요.'),[]);
+ assert.ok(part('visual','시각 후킹: 손으로 화면을 건드려요.').some(e=>e.includes('장치 이름')));
+ for(const bad of ['숫자로 열어요.','“문장만 있어요.” 궁금해요.','“문장.” → “빈칸이 없는 공식” 궁금해요.'])assert.ok(part('line','멘트 후킹: '+bad).some(e=>e.includes('빈칸 공식')),bad);
  assert.ok(fmt('형식: 소문을 직접 재 보고 진짜 숫자는 맨 끝에 가서야 알려 주는 영상이에요').some(e=>e.includes('포맷 이름')));
 });
 test('기둥을 끈 대시보드(point 만): 포인트 저장 확인은 필요하고, 기둥 맞추기는 하지 않는다',()=>{

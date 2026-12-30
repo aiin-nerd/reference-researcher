@@ -91,11 +91,14 @@ export function validateCandidate(c,config) {
  // 기둥별 최소 수를 쓰는 설치: 크리에이터 나라, 그리고 대시보드가 받으면 카드에 함께 저장할 레퍼런싱 포인트
  if(q.perPillarMin!==undefined){
   const lines=text(c.point)?c.point.split('\n').map(x=>x.trim()).filter(Boolean):[];
-  if(cardLabels(config).includes('point')||c.point!==undefined)need(lines.length>=2&&lines.length<=7&&c.point.length<=700,'레퍼런싱 포인트(point)는 줄바꿈으로 나눈 2~7줄, 700자 이하');
+  if(cardLabels(config).includes('point')||c.point!==undefined)need(lines.length>=2&&lines.length<=7&&c.point.length<=1000,'레퍼런싱 포인트(point)는 줄바꿈으로 나눈 2~7줄, 1000자 이하');
   if(cardLabels(config).includes('grades')||c.grades!==undefined){
    const keys=Object.keys(ELEMENTS), ok=!!c.grades&&typeof c.grades==='object'&&Object.keys(c.grades).length===keys.length&&keys.every(k=>GRADES.includes(c.grades[k]));
    need(ok,'다섯 칸 채점(grades)은 '+keys.join('·')+' 를 모두 상·중·하로 적기');
    if(ok&&lines.length)need(keys.filter(k=>c.grades[k]==='상').every(k=>lines.some(t=>t.startsWith(ELEMENTS[k]+':'))),'레퍼런싱 포인트에 상인 칸마다 "칸 이름: "으로 시작하는 줄이 하나씩 있어야 함');
+   const line=k=>lines.find(t=>t.startsWith(ELEMENTS[k]+':'))??'';
+   if(ok&&c.grades.line==='상'&&line('line'))need(/^멘트 후킹:\s*“[^”]+”\s*→\s*“[^”]*\[[^\]]+\][^”]*”\s*\S/.test(line('line')),'멘트 후킹 줄은 "멘트 후킹: “한글 문장” → “빈칸 공식” 까닭" 꼴로 적기(공식에는 [ ] 빈칸이 있어야 함)');
+   if(ok&&c.grades.visual==='상'&&line('visual'))need(/^시각 후킹:\s*[^.]{2,24}\.\s+[^.]+\.\s+\S/.test(line('visual')),'시각 후킹 줄은 "시각 후킹: 장치 이름. 왜 멈추나. 이렇게 써요" 세 문장으로 적기(장치 이름은 2~24자)');
    if(ok&&c.grades.format==='상'&&lines.some(t=>t.startsWith('형식:')))need(lines.some(t=>/^형식:\s*[^.→]{2,20}\.\s+[^.→]+(→[^.→]+){2,4}\.\s+\S/.test(t)),'형식 줄은 "형식: 포맷 이름. 순서 → 순서 → 순서. 까닭" 꼴로 적기(포맷 이름은 2~20자, 순서는 3~5칸)');
   }
   need(c.country==='unknown'||/^[A-Z]{2}$/.test(c.country??''),'크리에이터 나라(country)는 두 글자(예: US, KR) 또는 unknown');
