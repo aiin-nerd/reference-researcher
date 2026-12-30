@@ -1,6 +1,7 @@
 // 후보 파일(candidates/<영상ID>.json)이 승인 계획·원본 관찰·별도 검토와 맞물리는지 본다. 사이트에는 아무것도 쓰지 않는다.
 //   node scripts/validate-candidate.mjs --file candidates/<영상ID>.json --digest   검토 전에 후보 내용의 해시를 출력
 //   node scripts/validate-candidate.mjs --file candidates/<영상ID>.json            등록 전 검사
+import {templateFaults,polish} from './hook-template.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -97,7 +98,15 @@ export function validateCandidate(c,config) {
    need(ok,'다섯 칸 채점(grades)은 '+keys.join('·')+' 를 모두 상·중·하로 적기');
    if(ok&&lines.length)need(keys.filter(k=>c.grades[k]==='상').every(k=>lines.some(t=>t.startsWith(ELEMENTS[k]+':'))),'레퍼런싱 포인트에 상인 칸마다 "칸 이름: "으로 시작하는 줄이 하나씩 있어야 함');
    const line=k=>lines.find(t=>t.startsWith(ELEMENTS[k]+':'))??'';
-   if(ok&&c.grades.line==='상'&&line('line'))need(/^멘트 후킹:\s*“[^”]+”\s*→\s*“[^”]*\[[^\]]+\][^”]*”\s*\S/.test(line('line')),'멘트 후킹 줄은 "멘트 후킹: “한글 문장” → “빈칸 공식” 까닭" 꼴로 적기(공식에는 [ ] 빈칸이 있어야 함)');
+   if(ok&&c.grades.line==='상'&&line('line')){
+    const m=line('line').match(/^멘트 후킹:\s*“([^”]+)”\s*→\s*“([^”]*\[[^\]]+\][^”]*)”\s*\S/), y=c.templateTry, none=text(y?.none)&&/^멘트 후킹:\s*“[^”]+”\s*[^→\s]/.test(line('line'));
+    need(m||none,'멘트 후킹 줄은 "멘트 후킹: “한글 문장” → “빈칸 템플릿” 까닭" 꼴로 적기(템플릿에는 [ ] 빈칸이 있어야 함). 다른 소재로 바꿀 수 없는 문장이면 템플릿을 빼고 templateTry.none 에 이유 적기');
+    if(m){
+     need(Array.isArray(y?.fills)&&text(y?.filled),'템플릿을 다른 소재로 채워 본 것(templateTry 의 fills 와 filled) 필요');
+     if(Array.isArray(y?.fills)&&text(y?.filled))for(const x of templateFaults(m[1],m[2],y.fills,y.filled))errors.push('빈칸 템플릿 고치기: '+x);
+     need(polish(m[2])===m[2],'빈칸 템플릿의 조사를 빈칸 이름에 맞추기: '+polish(m[2]));
+    }
+   }
    if(ok&&c.grades.visual==='상'&&line('visual'))need(/^시각 후킹:\s*[^.]{2,24}\.\s+[^.]+\.\s+\S/.test(line('visual')),'시각 후킹 줄은 "시각 후킹: 장치 이름. 왜 멈추나. 이렇게 써요" 세 문장으로 적기(장치 이름은 2~24자)');
    if(ok&&c.grades.format==='상'&&lines.some(t=>t.startsWith('형식:')))need(lines.some(t=>/^형식:\s*[^.→]{2,20}\.\s+[^.→]+(→[^.→]+){2,4}\.\s+\S/.test(t)),'형식 줄은 "형식: 포맷 이름. 순서 → 순서 → 순서. 까닭" 꼴로 적기(포맷 이름은 2~20자, 순서는 3~5칸)');
   }
