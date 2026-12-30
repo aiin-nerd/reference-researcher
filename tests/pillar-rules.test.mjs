@@ -52,7 +52,7 @@ test('새로 만든 검색어는 기둥 이름과 함께 적는다',()=>{
 function candidate(){
  const p=lineOf(names[2]);
  const c={platform:'instagram',source:'search',region:'KR',country:'KR',videoId:'TESTVIDEO77',account:'bakery.owner',url:'https://www.instagram.com/reel/TESTVIDEO77/',views:900000,medianViews:50000,likes:9000,comments:300,score:8,scoreBreakdown:{channelFit:3,reproducible:1,viral:2,format:2,pillarGap:0},pillar:p.pillar,
-  factors:['hook'],point:'후킹: 새벽 준비를 숫자로 열어요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
+  grades:{visual:'중',line:'상',format:'하',structure:'하',topic:'중'},point:'멘트 후킹: 새벽 준비를 숫자로 열어요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
   qc:{opening:'가게 불을 켠다',middle:'반죽을 한다',ending:'첫 손님이 온다',ctaDestination:'없음'},
   fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,adaptation:'새 메뉴 내는 날로 바꾼다',decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256,
    closestExample:{url:cfg.discovery.pillarGuides.find(g=>g.pillar===p.pillar).examples[0].url,sameReason:'새벽 준비를 그대로 보여 줘서 가게 주인의 하루가 궁금한 사람이 본다'}}};
@@ -123,13 +123,15 @@ test('cardLabels: 칸이 없으면 둘 다, 있으면 적힌 것만, 틀린 값�
  for(const v of [undefined,['pillar','point'],['point'],[]])assert.deepEqual(validateConfig(withLabels(v)),[]);
  for(const v of ['point',['기둥'],['point','point'],{point:true}])assert.ok(validateConfig(withLabels(v)).some(e=>e.includes('cardLabels')),JSON.stringify(v));
 });
-test('결정 요인: 1~3개, 정해진 이름만, 요인마다 포인트에 줄이 있어야 한다. 받지 않는 대시보드면 없어도 된다(6.3.0)',()=>{
+test('다섯 칸 채점: 모두 상·중·하, 상인 칸마다 포인트에 줄이 있어야 한다. 상이 없어도 되고, 받지 않는 대시보드면 없어도 된다(6.5.0)',()=>{
  const run=(change,labels)=>{const x=candidate();change(x.c);x.seal();return validateCandidate(x.c,labels?withLabels(labels):cfg)};
- const on=['pillar','point','factors'];
+ const on=['pillar','point','grades'], G=o=>({visual:'하',line:'하',format:'하',structure:'하',topic:'하',...o});
  assert.deepEqual(run(()=>{},on),[]);
- for(const bad of [undefined,[],['훅'],['hook','hook'],['hook','topic','format','etc']])assert.ok(run(c=>{if(bad)c.factors=bad;else delete c.factors},on).some(e=>e.includes('결정 요인')),JSON.stringify(bad));
- assert.ok(run(c=>{c.factors=['hook','topic']},on).some(e=>e.includes('요인 이름')));
- assert.deepEqual(run(c=>{delete c.factors},['pillar','point']),[]);
+ assert.deepEqual(run(c=>{c.grades=G()},on),[]);
+ for(const bad of [undefined,[],['line'],{line:'상'},G({line:'최상'}),G({etc:'상'})])assert.ok(run(c=>{if(bad)c.grades=bad;else delete c.grades},on).some(e=>e.includes('다섯 칸')),JSON.stringify(bad));
+ assert.ok(validateConfig(withLabels(['pillar','point','factors'])).some(e=>e.includes('grades 로 바꾸기')));
+ assert.ok(run(c=>{c.grades=G({line:'상',topic:'상'})},on).some(e=>e.includes('칸 이름')));
+ assert.deepEqual(run(c=>{delete c.grades},['pillar','point']),[]);
 });
 test('기둥을 끈 대시보드(point 만): 포인트 저장 확인은 필요하고, 기둥 맞추기는 하지 않는다',()=>{
  const c=withLabels(['point']), reg=full();

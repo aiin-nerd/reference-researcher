@@ -114,7 +114,7 @@
   "dashboard": {
     "kind": "unverified",
     "preset": "",
-    "cardLabels": ["pillar", "point", "factors"],
+    "cardLabels": ["pillar", "point", "grades"],
     "url": "",
     "destinationMenu": "",
     "destinationArea": "",
