@@ -90,6 +90,7 @@
       "feedMinutesMax": 75,
       "maxCycles": 2
     },
+    "pillarGuides": [],
     "searchPlan": [],
     "planConfirmedAt": "",
     "planSHA256": ""

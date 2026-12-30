@@ -19,6 +19,10 @@ export const FACTORS=Object.freeze({hook:'후킹',structure:'대본 구조',topi
 export const feedQuota=(n,feedPolicy)=>Math.ceil(n*feedPolicy.feedSharePercent/100);
 export const searchAllowance=(n,feedPolicy)=>Math.ceil(n*feedPolicy.searchSharePercent/100);
 // 전용 계정에서만 허용되는 길들이기 동작. 이 밖의 동작(팔로우·댓글·DM·저장·공유·게시)은 어떤 경우에도 금지.
+// 기둥별 예시(discovery.pillarGuides): 사용자가 기둥마다 준 영상과 거기서 읽은 기준. confirmed 확인받음 / waiting 예시를 기다림 / declined 예시 없이 하기로 함
+export const GUIDE_STATUS=Object.freeze(['confirmed','waiting','declined']);
+export const guidesOf=c=>Array.isArray(c?.discovery?.pillarGuides)?c.discovery.pillarGuides:[];
+export const guideOf=(c,pillar)=>guidesOf(c).find(g=>g?.pillar===pillar);
 export const TRAINING_ACTIONS=Object.freeze(['like','watch-to-end','not-interested']);
 export const MARKER='reference-research/v1';
 
@@ -35,7 +39,7 @@ function safeURL(x) {
   } catch {return false}
 }
 
-export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) {
+export function validateConfig(c,{allowIncomplete=false,requireReady=false,allowWaitingGuides=false}={}) {
  const e=[];const need=(x,m)=>{if(!x)e.push(m)};
  if(!obj(c))return ['설정은 JSON 객체여야 합니다'];
  need(c.schemaVersion===6,'schemaVersion 6 필요; 옛 설정은 그대로 두고 새 칸을 실제 확인으로 채운다');
@@ -118,6 +122,28 @@ export function validateConfig(c,{allowIncomplete=false,requireReady=false}={}) 
 need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)는 1~'+STANDARD.maxCyclesCap);
  need(integer(f.feedMinutes,1)&&integer(f.feedMinutesMax,f.feedMinutes??1)&&f.feedMinutesMax<=Math.round(f.feedMinutes*STANDARD.feedExtendFactor),'피드 탐색 시간: 기본값 이상, 최대는 기본의 1.5배까지');
 
+ // ── 기둥별 예시. 칸이 없는 옛 설정은 경고만 한다
+ if(d.pillarGuides!==undefined){
+  const gs=Array.isArray(d.pillarGuides)?d.pillarGuides:[], pillarNames=Array.isArray(s.pillars)?s.pillars.map(p=>p?.name):[];
+  need(Array.isArray(d.pillarGuides)&&gs.every(g=>obj(g)&&GUIDE_STATUS.includes(g.status)&&pillarNames.includes(g.pillar))&&new Set(gs.map(g=>g?.pillar)).size===gs.length,'기둥별 예시(pillarGuides)는 설정에 있는 기둥마다 하나, 상태는 '+GUIDE_STATUS.join('·'));
+  const seen=new Set(), installed=b.firstRun?.registeredByThisInstall===true;
+  for(const n of allowIncomplete?[]:pillarNames){
+   const g=gs.find(x=>x?.pillar===n), at='기둥 "'+n+'" 예시: ';
+   if(!g||g.status==='waiting'&&!installed&&!allowWaitingGuides){e.push(at+'사용자에게 예시 영상 링크 3~5개를 요청해야 함 (설치.md 3단계)');continue}
+   if(g.status==='declined')need(iso(g.declinedAt),at+'예시 없이 하기로 한 시각(declinedAt) 필요');
+   if(g.status!=='confirmed')continue;
+   const ex=Array.isArray(g.examples)?g.examples:[];
+   need(ex.length>=1&&ex.length<=10,at+'영상 1~10개 필요');
+   for(const x of ex){
+    const post=platform&&parsePostUrl(platform,x?.url??'');
+    need(post&&!seen.has(post.id),at+'영상 주소가 틀렸거나 다른 예시와 겹침 — '+(x?.url??''));
+    if(post)seen.add(post.id);
+    need(str(x?.account)&&HANDLE.test(x.account)&&str(x?.topic)&&str(x?.why)&&[...x.why.trim()].length>=10,at+'영상마다 계정(account)·주제(topic)·사람들이 보는 이유(why, 10자 이상) 필요');
+   }
+   need(str(g.common)&&arr(g.find)&&g.find.length>0&&arr(g.avoid)&&iso(g.confirmedAt),at+'공통점(common)·찾을 것(find)·담지 않을 것(avoid)·사용자 확인 시각(confirmedAt) 필요');
+  }
+ }
+
  // ── 선별 기준
  for(const k of ['firstCutMinLikes','firstCutMinComments','missingViewsMinLikes'])need(integer(q[k],0),k+' 0 이상 정수');
  need(q.minViews===STANDARD.minViews&&q.minVsMedian===STANDARD.minVsMedian&&q.viewsRule===STANDARD.viewsRule,'조회수 기준은 키트 공통값: 조회수 200000 이상 또는 최근 약 12개 중앙값의 5배 이상 (viewsRule=either)');
@@ -197,6 +223,11 @@ export function configWarnings(c){
  const w=[];
  // 6.2.0 전의 설정: 지금 지시문(피드 한 바퀴 뒤 모자란 기둥부터 검색)과 회차 검사(피드 몫)가 서로 어긋난다
  if(Array.isArray(c?.account?.pillars)&&c.account.pillars.some(x=>str(x?.name))&&c.selection?.perPillarMin===undefined)w.push('옛 권장값 — 기둥마다 최소 개수(selection.perPillarMin)가 없음. node scripts/apply-preset.mjs 로 지금 권장값을 넣고 다시 검사한다');
+ if(c?.discovery&&c.discovery.pillarGuides===undefined)w.push('기둥별 예시 없음 — 사용자에게 기둥마다 예시 영상 3~5개를 요청한다(설치.md 3단계). 받기 전에는 한 줄 설명만으로 찾는다');
+ for(const g of guidesOf(c)){
+  if(g?.status==='waiting')w.push('기둥 "'+g.pillar+'" 예시를 기다리는 중 — 사용자에게 예시 영상 3~5개를 요청한다');
+  else if(g?.status==='confirmed'&&Array.isArray(g.examples)&&g.examples.length<3)w.push('기둥 "'+g.pillar+'" 예시가 '+g.examples.length+'개뿐 — 3~5개면 더 잘 찾는다');
+ }
  if(c?.limits?.maxPaidAnalyses===0)w.push('limits.maxPaidAnalyses 가 0 — 돈이 드는 등록·분석을 하지 않으므로 한 건도 등록되지 않음');
  else if(Number.isInteger(c?.limits?.maxPaidAnalyses)&&Number.isInteger(c?.selection?.maxPerRun)&&c.limits.maxPaidAnalyses<c.selection.maxPerRun)w.push('limits.maxPaidAnalyses 가 회차 등록 상한보다 작음 — 상한까지 등록하지 못할 수 있음');
  if(c?.research?.dedicatedAccount!==true&&c?.research?.viewOnly?.declined===true)w.push('보기 전용 설치 — 길들이기를 못 해 추천 피드가 내 주제로 맞춰지지 않음');

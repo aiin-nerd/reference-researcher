@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig,cardLabels,FACTORS} from './validate-config.mjs';
+import {validateConfig,cardLabels,FACTORS,guidesOf,guideOf} from './validate-config.mjs';
 import {digest,text,iso,contains,normalize,validateEvidence} from './validate-evidence.mjs';
 import {HANDLE,parsePostUrl,isMain} from './platform.mjs';
 
@@ -45,6 +45,15 @@ export function validateCandidate(c,config) {
  if(f.strategyRevision!==config.account.strategy.revision)errors.push('확정 방향 버전 불일치');
  for(const k of ['topic','audience','direction','adaptation'])if(!text(f[k]))errors.push(k+' 구체적 적합 근거 필요');
  if(!config.account.pillars.some(p=>p.name===f.pillar)||c.pillar!==f.pillar)errors.push('확정 콘텐츠 기둥 불일치');
+
+ // 기둥별 예시와 견주기
+ const guide=guideOf(config,f.pillar);
+ if(guide?.status==='confirmed'){
+  const near=guide.examples.find(x=>x.url===f.closestExample?.url), why=f.closestExample?.sameReason;
+  need(near,'가장 닮은 예시(fit.closestExample.url)는 같은 기둥의 예시 가운데 하나여야 함');
+  need(text(why)&&[...normalize(why)].length>=15&&![near?.why,near?.topic,guide.common].some(x=>text(x)&&normalize(x)===normalize(why)),'그 예시와 사람들이 보는 이유가 왜 같은지(fit.closestExample.sameReason, 15자 이상·예시 문구 복사 금지) 필요');
+ }
+ need(!guidesOf(config).some(g=>(g.examples??[]).some(x=>parsePostUrl(platform,x?.url??'')?.id===c.videoId)),'사용자가 준 예시 영상은 새 후보가 아님');
 
  // 원본 주소와 영상 ID
  const parsed=parsePostUrl(platform,c.url||'');

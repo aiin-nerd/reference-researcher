@@ -44,6 +44,10 @@
     "direction": "확정한 앞으로의 방향을 어떻게 강화하는지",
     "exclusionsClear": false,
     "adaptation": "내 계정에서 구체적으로 어떻게 바꿔 쓸지",
+    "closestExample": {
+      "url": "같은 기둥 예시 가운데 가장 닮은 영상 주소",
+      "sameReason": "사람들이 두 영상을 보는 이유가 왜 같은지"
+    },
     "decision": "hold",
     "queryId": "",
     "planSHA256": ""

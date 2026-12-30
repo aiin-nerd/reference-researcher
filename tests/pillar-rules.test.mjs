@@ -1,7 +1,7 @@
 // 6.2.0 규칙: 기둥별 최소 2개, 한국 계정 비율, 대시보드가 받는 것만 카드에 저장, 기둥 맞추기, 권장값 넣기
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readJSON,clone,makeConfig} from './helpers.mjs';
+import {readJSON,clone,makeConfig,makeGuides} from './helpers.mjs';
 import {applyPreset,presetChanges} from '../scripts/apply-preset.mjs';
 import {digest} from '../scripts/validate-evidence.mjs';
 import {validateConfig,configWarnings,cardLabels} from '../scripts/validate-config.mjs';
@@ -14,7 +14,7 @@ const base=await makeConfig('instagram',{dedicated:true});
 const DESC={'집밥':'퇴근 후 15분 저녁','장보기':'일주일 장보기','가게 운영':'작은 가게를 꾸리며 배운 것','만드는 과정':'메뉴를 만드는 과정 비하인드'};
 const plan=Object.entries(DESC).map(([pillar,topic],i)=>({id:'Q'+(i+1),pillar,topic,audienceProblem:topic,direction:topic,query:pillar,anchorTerms:[pillar],excludedTerms:[],positiveExample:topic,negativeExample:'이 설명에 맞지 않는 영상',basis:'confirmed-direction',evidenceRefs:[]}));
 Object.assign(base.account,{topics:Object.values(DESC),pillars:Object.keys(DESC).map(name=>({name,targetPercent:25}))});
-Object.assign(base.discovery,{searchPlan:plan,searchKeywords:plan.map(p=>p.query),planSHA256:digest(plan)});
+Object.assign(base.discovery,{pillarGuides:makeGuides('instagram',Object.keys(DESC)),searchPlan:plan,searchKeywords:plan.map(p=>p.query),planSHA256:digest(plan)});
 Object.assign(base.selection,{koreanMaxSharePercent:50,exclusionRules:['해외에서만 파는 제품이 핵심인 영상은 제외한다.','영어 말장난 없이는 성립하지 않는 영상은 제외한다.','남을 깎아내리는 영상은 제외한다.']});
 const cfg=applyPreset(base,await readJSON('config/preset.json'));
 const names=cfg.account.pillars.map(p=>p.name);
@@ -54,7 +54,8 @@ function candidate(){
  const c={platform:'instagram',source:'search',region:'KR',country:'KR',videoId:'TESTVIDEO77',account:'bakery.owner',url:'https://www.instagram.com/reel/TESTVIDEO77/',views:900000,medianViews:50000,likes:9000,comments:300,score:8,scoreBreakdown:{channelFit:3,reproducible:1,viral:2,format:2,pillarGap:0},pillar:p.pillar,
   factors:['hook'],point:'후킹: 새벽 준비를 숫자로 열어요.\n새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
   qc:{opening:'가게 불을 켠다',middle:'반죽을 한다',ending:'첫 손님이 온다',ctaDestination:'없음'},
-  fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,adaptation:'새 메뉴 내는 날로 바꾼다',decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256}};
+  fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,adaptation:'새 메뉴 내는 날로 바꾼다',decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256,
+   closestExample:{url:cfg.discovery.pillarGuides.find(g=>g.pillar===p.pillar).examples[0].url,sameReason:'새벽 준비를 그대로 보여 줘서 가게 주인의 하루가 궁금한 사람이 본다'}}};
  c.evidence={sourceUrl:c.url,observations:[{id:'a',section:'opening',locator:'0초',text:'새벽 네 시, 가게 불을 켠다'},{id:'b',section:'middle',locator:'10초',text:'반죽을 치대고 오븐에 넣는다'},{id:'c',section:'ending',locator:'25초',text:'첫 손님이 빵을 받아 간다'}]};
  const rules=[...new Set([...cfg.account.avoid,...cfg.account.strategy.doNotPursue,...cfg.selection.exclusionRules])];
  const seal=()=>{c.review={mode:'separate-pass',verdict:'accept',checkedAt:'2026-12-29T03:00:00+09:00',actualTopic:p.topic,audienceProblem:'과정이 궁금하다',directionReason:'만드는 현장을 보여 준다',counterargument:'우리 분야가 아니다',resolution:'형식을 가져온다',evidenceRefs:['a','b','c'],semanticFit:'가게 주인이 새벽부터 빵 굽는 모습을 말없이 보여 줘서 우리 주방 이야기로 그대로 옮길 수 있다',semanticFitRefs:['a','b'],exclusionChecks:rules.map(rule=>({rule,verdict:'clear',evidence:'프로필과 영상에서 확인'})),subjectSHA256:candidateDigest(c)};return c};
@@ -110,7 +111,7 @@ test('기둥 동기화: 추가, 삭제, 같은 이름 되살리기',()=>{
  const more=syncPillars(cfg,{pillars:plus,newQueries:{'주말 나들이':['weekend trip','주말 브이로그','day trip','근교 나들이']}});
  assert.deepEqual(more.added,['주말 나들이']);
  assert.equal(more.config.selection.goalMin,10);
- assert.deepEqual(validateConfig(more.config),[]);
+ assert.deepEqual(validateConfig(more.config,{allowWaitingGuides:true}),[]);
  assert.throws(()=>syncPillars(cfg,{pillars:[...now,{name:'설명 없음'}],newQueries:{'설명 없음':['a','b','c','d']}}),/설명/);
 });
 
@@ -157,6 +158,50 @@ test('한국 계정 0%는 한 개도 담지 않는다. 0이 아니면 등록이 
  assert.ok(validateRun(run(reg),zero,{final:true}).some(e=>e.includes('한국 계정 등록 수(1개)')));
  const one=[item(1,names[0],'KR')], pillarShortfall=Object.fromEntries(names.map(n=>[n,'조회수 기준을 넘는 영상이 적었어요.']));
  assert.ok(!check(run(one,{pillarShortfall,hours:4.6})).some(e=>e.includes('한국 계정')));
+});
+
+// ── 기둥별 예시(discovery.pillarGuides, 6.4.0) ──
+const withGuides=change=>{const c=clone(cfg);change(c.discovery.pillarGuides,c);return c};
+test('예시 칸이 없는 옛 설정은 경고만, 칸이 있으면 기둥마다 예시를 요청해야 통과한다',()=>{
+ const old=clone(cfg);delete old.discovery.pillarGuides;
+ assert.deepEqual(validateConfig(old),[]);
+ assert.ok(configWarnings(old).some(w=>w.startsWith('기둥별 예시 없음')));
+ for(const change of [(g,c)=>{c.discovery.pillarGuides=[]},g=>{g.pop()},g=>{g[0]={pillar:g[0].pillar,status:'waiting',examples:[]}}])
+  assert.ok(validateConfig(withGuides(change)).some(e=>e.includes('예시 영상 링크 3~5개를 요청')));
+});
+test('예시 없이 하기로 한 기둥은 그 시각이 있어야 하고, 3개가 안 되면 경고만 한다',()=>{
+ const no=withGuides(g=>{g[0]={pillar:g[0].pillar,status:'declined',examples:[]}});
+ assert.ok(validateConfig(no).some(e=>e.includes('declinedAt')));
+ no.discovery.pillarGuides[0].declinedAt='2026-12-30T09:00:00+09:00';
+ assert.deepEqual(validateConfig(no),[]);
+ const two=withGuides(g=>{g[0].examples.pop()});
+ assert.deepEqual(validateConfig(two),[]);
+ assert.ok(configWarnings(two).some(w=>w.includes('2개뿐')));
+});
+test('틀린 주소, 두 기둥에 겹친 영상, 이유 없는 예시, 빠진 기준은 실패한다',()=>{
+ for(const change of [g=>{g[0].examples[0].url='https://example.com/x'},g=>{g[1].examples[0].url=g[0].examples[0].url},g=>{g[0].examples[0].why='좋음'},g=>{g[0].common=''},g=>{g[0].find=[]},g=>{delete g[0].confirmedAt},g=>{g[0].pillar='없는 기둥'}])
+  assert.ok(validateConfig(withGuides(change)).length>0);
+});
+test('후보는 같은 기둥 예시와 견준 이유가 있어야 하고, 예시 영상 자체는 담지 않는다',()=>{
+ const mine=candidate().c.pillar, other=cfg.discovery.pillarGuides.find(g=>g.pillar!==mine).examples[0].url, own=cfg.discovery.pillarGuides.find(g=>g.pillar===mine);
+ const errs=change=>{const x=candidate();change(x.c);return validateCandidate(x.seal(),cfg)};
+ assert.deepEqual(errs(()=>{}),[]);
+ for(const change of [c=>{delete c.fit.closestExample},c=>{c.fit.closestExample.url=other},c=>{c.fit.closestExample.sameReason='비슷함'},c=>{c.fit.closestExample.sameReason=own.examples[0].why}])
+  assert.ok(errs(change).some(e=>e.includes('closestExample')));
+ const same=clone(cfg);same.discovery.pillarGuides[0].examples[0].url=candidate().c.url;
+ assert.ok(validateCandidate(candidate().seal(),same).some(e=>e.includes('예시 영상은 새 후보가 아님')));
+});
+test('새 기둥은 예시를 기다리고, 지웠다 되살린 기둥은 예시가 돌아온다. 이미 돌던 설치는 기다리는 동안에도 돈다',()=>{
+ const now=names.map(name=>({name,desc:lineOf(name).topic})), plus=[...now,{name:'주말 나들이',desc:'주말에 다녀온 곳을 짧게 보여 주는 영상'}];
+ const more=syncPillars(cfg,{pillars:plus,newQueries:{'주말 나들이':['weekend trip','주말 브이로그','day trip','근교 나들이']}}).config;
+ assert.equal(more.discovery.pillarGuides.at(-1).status,'waiting');
+ assert.ok(validateConfig(more).length>0);
+ more.dashboard.firstRun.registeredByThisInstall=true;
+ assert.deepEqual(validateConfig(more),[]);
+ assert.ok(configWarnings(more).some(w=>w.includes('기다리는 중')));
+ const gone=syncPillars(cfg,{pillars:now.slice(0,3)}).config;
+ assert.equal(gone.discovery.pillarGuides.length,3);
+ assert.deepEqual(syncPillars(gone,{pillars:now}).config.discovery.pillarGuides,cfg.discovery.pillarGuides);
 });
 
 // ── 이미 쓰던 설정을 새 판으로 올릴 때 ──

@@ -10,13 +10,13 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {digest} from './validate-evidence.mjs';
-import {validateConfig,cardLabels} from './validate-config.mjs';
+import {validateConfig,cardLabels,guidesOf} from './validate-config.mjs';
 import {isMain} from './platform.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const text=x=>typeof x==='string'&&x.trim().length>0;
 export const MIN_QUERIES=4;
-// 기둥의 뜻은 대시보드 한 줄 설명 하나뿐이다. 검색 계획의 설명 칸은 모두 그 설명을 그대로 쓴다.
+// 기둥의 이름과 한 줄 설명은 대시보드가 원본이다. 검색 계획의 설명 칸은 모두 그 설명을 그대로 쓴다. 예시로 읽은 기준은 discovery.pillarGuides 에 따로 있다.
 const meaning=desc=>({topic:desc,audienceProblem:desc,direction:desc,positiveExample:desc,negativeExample:'이 설명에 맞지 않는 영상'});
 const same=(p,desc)=>Object.entries(meaning(desc)).every(([k,v])=>p[k]===v);
 
@@ -74,8 +74,14 @@ export function syncPillars(config,input,{now=new Date().toISOString()}={}){
  d.archivedPlan=archive.filter(p=>!names.includes(p.pillar));
  d.planConfirmedAt=now;
  d.planSHA256=digest(plans);
+ // 기둥별 예시: 지운 기둥 것은 옮겨 두었다가 돌아오면 되살리고, 새 기둥은 예시를 기다린다
+ if(Array.isArray(d.pillarGuides)){
+  const old=[...(Array.isArray(d.archivedGuides)?d.archivedGuides:[]),...d.pillarGuides.filter(g=>!names.includes(g.pillar))];
+  d.pillarGuides=names.map(n=>d.pillarGuides.find(g=>g.pillar===n)??old.findLast(g=>g.pillar===n)??{pillar:n,status:'waiting',examples:[]});
+  d.archivedGuides=old.filter(g=>!names.includes(g.pillar));
+ }
  if(Number.isInteger(c.selection.perPillarMin))c.selection.goalMin=Math.min(c.selection.maxPerRun,c.selection.perPillarMin*names.length);
- const errors=validateConfig(c);
+ const errors=validateConfig(c,{allowWaitingGuides:true});
  if(errors.length)throw Error(errors.join('\n'));
  return {config:c,added,removed,described,changed:true};
 }
@@ -102,7 +108,7 @@ if(isMain(import.meta.url)){
     try{await fs.writeFile(temp,JSON.stringify(r.config,null,2)+'\n',{flag:'wx'});await fs.rename(temp,file)}
     finally{await fs.unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e})}
    }
-   console.log(JSON.stringify({changed:r.changed,added:r.added,removed:r.removed,described:r.described,queries:r.config.discovery.searchPlan.length,pillars:r.config.account.pillars.map(p=>p.name),goalMin:r.config.selection.goalMin}));
+   console.log(JSON.stringify({changed:r.changed,added:r.added,removed:r.removed,described:r.described,queries:r.config.discovery.searchPlan.length,pillars:r.config.account.pillars.map(p=>p.name),goalMin:r.config.selection.goalMin,needExamples:guidesOf(r.config).filter(g=>g.status==='waiting').map(g=>g.pillar)}));
   }
  }catch(e){console.error(e.message);process.exitCode=1}
 }

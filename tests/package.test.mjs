@@ -18,7 +18,7 @@ test('배포 원본 점검(--distribution): 목록 밖 파일이 없다',()=>{
 });
 test('VERSION · CHANGELOG · package.json 의 판이 같다',async()=>{
   const v=(await read('VERSION')).trim();
-  assert.equal(v,'6.3.0');
+  assert.equal(v,'6.4.0');
   assert.ok((await read('CHANGELOG.md')).includes('## '+v));
   const pkg=await readJSON('package.json');
   assert.equal(pkg.version,v);assert.equal(pkg.scripts.test,'node --test tests/*.test.mjs');
@@ -58,7 +58,7 @@ test('문서가 통일 기준과 같은 말을 한다',async()=>{
   for(const must of ['passport/web/account/info','--preserve-symlinks-main --preserve-symlinks','대시보드 재로그인 필요','run-<오늘 날짜>-workspace.json','정상 완료','부분','차단','review.semanticFit','dedicatedAccount'])
     assert.ok((routine+await read('docs/탐색과_길들이기.md')+await read('docs/오류와_복구.md')).includes(must),must);
   const install=await read('설치.md');
-  const order=['## 0. 준비물 점검','## 1. 질문','## 2. 계정 분석 · 방향 확정','## 3. 검색 계획 승인','## 4. 기준 설정','## 5. 대시보드 연결 확인','## 6. 실제 1건 시험','## 7. 첫 전체 회차','## 8. 예약'].map(h=>install.indexOf(h));
+  const order=['## 0. 준비물 점검','## 1. 질문','## 2. 계정 분석 · 방향 확정','## 3. 기둥별 예시와 검색 계획 승인','## 4. 기준 설정','## 5. 대시보드 연결 확인','## 6. 실제 1건 시험','## 7. 첫 전체 회차','## 8. 예약'].map(h=>install.indexOf(h));
   assert.ok(order.every((n,i)=>n>=0&&(i===0||n>order[i-1])),'설치 단계 순서');
   assert.ok(install.indexOf('인스타 / 틱톡')<install.indexOf('내 계정 아이디는?'),'첫 질문은 플랫폼');
   assert.ok((await read('START_PROMPT.md')).includes('설치.md'));
@@ -99,6 +99,20 @@ test('6.2.0: 대시보드마다 다른 것(cardLabels)과 소식 남기기가 �
   for(const rel of required){
     if(rel.startsWith('tests/')||rel==='CHANGELOG.md'||rel==='docs/검증_결과.md')continue;
     assert.ok(!/비율을 지키기 어렵|기본 20\)|검색 몫\(30%\)/.test(await read(rel)),rel+' 에 6.1 문구');
+  }
+});
+test('6.4.0: 기둥별 예시 요청이 설치·시작 지시문·회차·예약 문서에 있고, 부딪치는 옛 규칙이 없다',async()=>{
+  const install=await read('설치.md');
+  const order=['### 3-1.','### 3-2. 기둥별 예시 요청','### 3-3.','### 3-4. 검색 계획','### 3-5.'].map(h=>install.indexOf(h));
+  assert.ok(order.every((n,i)=>n>=0&&(i===0||n>order[i-1])),'예시 요청은 검색 계획보다 먼저');
+  assert.match(install,/링크를 \*\*3~5개씩\*\*/);
+  assert.match(await read('START_PROMPT.md'),/3~5개씩/);
+  for(const rel of ['prompts/RESEARCH_ROUTINE.md','docs/주제적합성_검증.md','templates/aside-routine.md','skills/reference-researcher/SKILL.md'])assert.ok((await read(rel)).includes('discovery.pillarGuides'),rel);
+  for(const must of ['fit.closestExample','`waiting`','`declined`'])assert.ok((await read('prompts/RESEARCH_ROUTINE.md')).includes(must),must);
+  const {required}=await import('../scripts/check-package.mjs');
+  for(const rel of required){
+    if(rel.startsWith('tests/')||rel==='CHANGELOG.md')continue;
+    assert.ok(!/다른 분야도 본다|한 줄 설명 하나만 기준|이번 달 부족한 기둥/.test(await read(rel)),rel+' 에 옛 규칙');
   }
 });
 test('"학생" 표현과 옛 설정 이름이 배포 문서에 남아 있지 않다',async()=>{

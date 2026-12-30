@@ -21,6 +21,12 @@ export function makePlan(){
   ];
 }
 
+// 기둥마다 확인받은 예시 3개. 영상 ID가 기둥끼리 겹치지 않게 만든다.
+export function makeGuides(platform,pillars){
+  const url=(p,i)=>platform==='tiktok'?`https://www.tiktok.com/@guide.creator/video/74000000000000${String(p).padStart(2,'0')}${String(i).padStart(2,'0')}`:`https://www.instagram.com/reel/GUIDE${String(p).padStart(2,'0')}X${i}/`;
+  return pillars.map((pillar,p)=>({pillar,status:'confirmed',confirmedAt:T,examples:[1,2,3].map(i=>({url:url(p,i),account:'guide.creator',topic:pillar+' 예시 '+i,why:'오늘 바로 따라 해 볼 수 있어서 본다'})),common:'오늘 바로 따라 할 수 있다',find:['바로 따라 하는 영상'],avoid:['구경만 하는 영상']}));
+}
+
 // 모든 칸이 채워진 설정. dedicated=true 면 탐색 전용 계정 + 길들이기 켬.
 export async function makeConfig(platform='instagram',{dedicated=false,ready=false}={}){
   const c=await readJSON('config/account.example.json');
@@ -33,6 +39,7 @@ export async function makeConfig(platform='instagram',{dedicated=false,ready=fal
   Object.assign(c.research.measured,{loginCheck:'이 PC에서 잰 로그인 확인 방법',videoDetail:'이 PC에서 잰 영상 정보 읽는 방법',subtitles:platform==='tiktok'?'이 PC에서 잰 자막 읽는 방법':'',profileGrid:'이 PC에서 잰 프로필 조회수 읽는 방법',notInterested:dedicated?'이 PC에서 잰 관심 없음 누르는 방법':'',measuredAt:T});
   const plan=makePlan();
   Object.assign(c.discovery,{searchRegions:['KR','US'],searchPlan:plan,searchKeywords:plan.map(p=>p.query),planConfirmedAt:T,planSHA256:digest(plan)});
+  c.discovery.pillarGuides=makeGuides(platform,c.account.pillars.map(p=>p.name));
   if(platform==='tiktok'){c.discovery.feedPolicy.openMinLikes=10000;c.selection.firstCutMinLikes=10000}
   c.selection.confirmedAt=T;
   Object.assign(c.dashboard,{kind:'verified-existing',url:'https://dashboard.example.invalid',destinationMenu:'레퍼런스',destinationArea:'레퍼런스 목록',ownerConfirmed:true,loginConfirmed:true,writeAdapterConfirmed:true,checkedAt:T,
@@ -81,7 +88,8 @@ export function makeCandidate(c,source='search',over={}){
   const cand={runId:'2026-11-20-run-1',platform,source,videoId,account:'example.creator',url,postedAt:T,views:240000,medianViews:40000,likes:12000,comments:800,caption:'퇴근 후 한 그릇',
     score:8,scoreBreakdown:{channelFit:3,reproducible:2,viral:2,format:1,pillarGap:0},pillar:plan.pillar,
     qc:{opening:'빈 냉장고를 연다',middle:'재료 세 가지를 볶는다',ending:'한 그릇을 식탁에 놓는다',ctaDestination:'댓글로 재료 목록 안내'},
-    fit:{strategyRevision:c.account.strategy.revision,topic:plan.topic,audience:'퇴근 후 요리할 힘이 없는 직장인',pillar:plan.pillar,direction:'재료 적은 집밥 방향과 같다',exclusionsClear:true,adaptation:'내 계정의 냉장고 털이 편으로 바꾼다',decision:'accept',queryId:plan.id,planSHA256:c.discovery.planSHA256},
+    fit:{strategyRevision:c.account.strategy.revision,topic:plan.topic,audience:'퇴근 후 요리할 힘이 없는 직장인',pillar:plan.pillar,direction:'재료 적은 집밥 방향과 같다',exclusionsClear:true,adaptation:'내 계정의 냉장고 털이 편으로 바꾼다',decision:'accept',queryId:plan.id,planSHA256:c.discovery.planSHA256,
+      closestExample:{url:c.discovery.pillarGuides?.find(g=>g.pillar===plan.pillar)?.examples[0]?.url??'',sameReason:'재료 세 가지라 보는 사람이 오늘 저녁에 그대로 만들어 볼 수 있다'}},
     evidence:{sourceUrl:url,observations:feed?[
       {id:'o1',section:'opening',locator:'0:00-0:03',text:'빈 냉장고를 열고 한숨을 쉰다'},
       {id:'o2',section:'middle',locator:'0:04-0:20',text:'달걀과 밥, 대파만 넣고 한 팬에 볶는다'},
