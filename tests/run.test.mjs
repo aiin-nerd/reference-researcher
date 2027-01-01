@@ -138,7 +138,7 @@ test('분석 한도: 회차 호출 수는 기본 20까지, 같은 영상에 3번
 test('정상 완료는 모든 등록이 분석·재조회 확인까지 끝나야 한다',async()=>{
   const c=await makeConfig('instagram');
   let w=makeRun(c);w.registered[2].verified=false;fails(w,c,/정상 완료는 등록한 모든 레퍼런스/);
-  w.status='partial';w.cause='등록한 영상 1개의 분석 결과를 다시 확인하지 못했어요.';w.nextActions=['등록한 영상 1개의 분석 결과를 확인해 주세요.'];ok(w,c);
+  w.status='partial';w.cause='등록한 영상 1개의 분석 결과를 다시 확인하지 못했어요.';w.shortfallReason='영상 1개는 분석 결과를 아직 확인하지 못했어요.';w.nextActions=['등록한 영상 1개의 분석 결과를 확인해 주세요.'];ok(w,c);
   w=makeRun(c);w.registered[0].analyzed=false;fails(w,c,/재조회 확인 완료는 분석 완료와 카드 번호/);
   w=makeRun(c);w.status='in-progress';fails(w,c,/정상 완료\/부분\/차단 중 하나/);
   ok(w,c,{final:false});

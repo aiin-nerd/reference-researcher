@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {readJSON,clone,makeConfig,makeGuides} from './helpers.mjs';
 import {applyPreset,presetChanges} from '../scripts/apply-preset.mjs';
 import {digest} from '../scripts/validate-evidence.mjs';
-import {validateConfig,configWarnings,cardLabels} from '../scripts/validate-config.mjs';
-import {validateRun} from '../scripts/validate-run.mjs';
+import {validateConfig,configWarnings,cardLabels,presetErrors} from '../scripts/validate-config.mjs';
+import {validateRun,reportHead} from '../scripts/validate-run.mjs';
 import {validateCandidate,candidateDigest} from '../scripts/validate-candidate.mjs';
 import {syncPillars} from '../scripts/sync-pillars.mjs';
 
@@ -17,9 +17,10 @@ Object.assign(base.account,{topics:Object.values(DESC),pillars:Object.keys(DESC)
 Object.assign(base.discovery,{pillarGuides:makeGuides('instagram',Object.keys(DESC)),searchPlan:plan,searchKeywords:plan.map(p=>p.query),planSHA256:digest(plan)});
 Object.assign(base.selection,{koreanMaxSharePercent:50,exclusionRules:['해외에서만 파는 제품이 핵심인 영상은 제외한다.','영어 말장난 없이는 성립하지 않는 영상은 제외한다.','남을 깎아내리는 영상은 제외한다.']});
 const cfg=applyPreset(base,await readJSON('config/preset.json'));
+cfg.dashboard.labelsCheckedAt='2026-12-29T02:05:00+09:00'; // 회차를 시작하며 대시보드와 맞췄다
 const names=cfg.account.pillars.map(p=>p.name);
 const lineOf=n=>cfg.discovery.searchPlan.find(p=>p.pillar===n);
-const item=(i,pillar,country='US')=>({videoId:'TESTVIDEO'+i,url:`https://www.instagram.com/reel/TESTVIDEO${i}/`,account:'creator.'+i,source:'search',queryId:lineOf(pillar).id,pillar,country,score:8,ratio:6,reason:'형식을 가져올 만함',analyzed:true,verified:true,labeled:true,analyzeAttempts:1,cardNo:'R-9'+i});
+const item=(i,pillar,country='US')=>({videoId:'TESTVIDEO'+i,url:`https://www.instagram.com/reel/TESTVIDEO${i}/`,account:'creator.'+i,source:'search',queryId:lineOf(pillar).id,pillar,country,score:8,ratio:6,reason:'형식을 가져올 만함',analyzed:true,verified:true,labeled:true,isNew:true,grades:{visual:'하',line:'하',format:'하',structure:'하',topic:'하'},analyzeAttempts:1,cardNo:'R-9'+i});
 const run=(reg,{hours=2,...x}={})=>({runId:'2026-12-29-run-1',date:'2026-12-29',platform:'instagram',status:'complete',startedAt:'2026-12-29T02:00:00+09:00',updatedAt:new Date(Date.parse('2026-12-29T02:00:00+09:00')+hours*3600e3).toISOString(),
  accountCheck:{expected:cfg.research.accountId,observed:cfg.research.accountId,ok:true},minutes:{training:20,feed:40,search:40,other:10},
  cycles:[{n:1,fitBefore:{sampled:30,fit:5,firstCutFit:1},trained:true,trainingMinutes:20,fitAfter:{sampled:30,fit:12,firstCutFit:3},refreshed:false,feedMinutes:40,seen:180,opened:10,feedPassed:0}],cyclesRun:1,feedStop:{reason:'max-cycles'},
@@ -229,4 +230,44 @@ test('옛 설정은 경고로 알리고, 권장값을 넣으면 사라진다. �
  assert.deepEqual(changed['limits.maxMinutes'],[240,300]);
  assert.equal(changed['selection.maxPerRun'],undefined);
  assert.deepEqual(presetChanges(next,applyPreset(next,await readJSON('config/preset.json'))),[]);
+});
+
+// ── 6.11.0: 빠뜨려도 지나가던 것을 막는다 ──
+const G0={visual:'하',line:'하',format:'하',structure:'하',topic:'하'};
+const bad=(w,c,re,opts={})=>{const e=validateRun(w,c,{final:true,...opts});assert.ok(e.some(x=>re.test(x)),re+' 없음: '+e.join(' | '))};
+test('대시보드와 맞추지 않은 회차는 끝낼 수 없다 (기둥·채점이 빈 채로 담기던 원인)',()=>{
+ for(const at of [undefined,'2026-12-28T03:00:00+09:00']){const c=clone(cfg);c.dashboard.preset='standard-kit';if(at)c.dashboard.labelsCheckedAt=at;else delete c.dashboard.labelsCheckedAt;bad(run(full()),c,/sync-dashboard/)}
+});
+test('NEW 확인, 채점 기록, 네 컷 결과가 없으면 끝낼 수 없다',()=>{
+ const c=clone(cfg);c.dashboard.preset='standard-kit';c.dashboard.cardLabels=['pillar','point','grades'];
+ const reg=()=>full().map(x=>({...x,grades:{...G0}}));
+ assert.deepEqual(validateRun(run(reg()),c,{final:true}),[]);
+ const one=(o)=>{const r=reg();Object.assign(r[0],o);return run(r)};
+ bad(one({isNew:undefined}),c,/isNew/);assert.deepEqual(validateRun(one({isNew:'대시보드가 0.28.0 이라 표시가 없음'}),c,{final:true}),[]);
+ bad(one({grades:undefined}),c,/grades/);bad(one({grades:{visual:'상'}}),c,/grades/);
+ bad(one({grades:{...G0,visual:'상'}}),c,/네 컷/);assert.deepEqual(validateRun(one({grades:{...G0,visual:'상'},shots:'ok'}),c,{final:true}),[]);
+});
+test('분석이 안 끝난 카드와 뒤늦게 뺀 카드는 기둥 수와 보고의 개수에 세지 않는다',()=>{
+ const reg=full();Object.assign(reg[0],{analyzed:false,verified:false});
+ const w=run(reg,{hours:4.6,status:'partial',cause:'영상 분석이 한 건 끝나지 않았어요.',nextActions:['지금 하실 일은 없어요.'],shortfallReason:'한 건은 분석이 아직이에요.'});
+ bad(w,cfg,/분석과 재조회까지 끝난 카드만/);
+ assert.deepEqual(validateRun({...w,pillarShortfall:{[names[0]]:'분석이 한 건 끝나지 않았어요.'}},cfg,{final:true}),[]);
+ assert.match(reportHead(w,cfg)[1],/8개 중 7개만/);
+ const late=full();late[0].excludedAfter='대본을 보니 해외에서만 파는 제품이 핵심이다';
+ bad(run(late,{hours:4.6,shortfallReason:'한 건을 뒤늦게 뺐어요.'}),cfg,/pillarShortfall/);
+});
+test('후보 파일이 없거나 기록과 다른 등록은 막는다',()=>{
+ const reg=full(), none=Object.fromEntries(reg.map(x=>[x.videoId,null]));
+ bad(run(reg),cfg,/후보 검사를 거치지 않은 등록/,{candidates:none});
+ const {c,seal}=candidate();seal();assert.deepEqual(validateCandidate(c,cfg),[]);
+ const it={...item(77,names[2],'KR'),account:c.account,url:c.url,videoId:c.videoId,queryId:c.fit.queryId,grades:c.grades};
+ const tell=(o,x=c)=>validateRun(run([{...it,...o}]),cfg,{final:true,candidates:{[c.videoId]:x}}).filter(e=>e.startsWith('등록 '));
+ assert.deepEqual(tell({}),[]);assert.ok(tell({score:9}).some(e=>/점수·기둥/.test(e)));assert.ok(tell({grades:{...G0}}).some(e=>/채점이 후보/.test(e)));assert.ok(tell({},{...c,score:7}).some(e=>/후보 검사/.test(e)));
+});
+test('권장값이 없는 옛 설정은 예약 준비 검사에서 막는다. 등록 칸에 회차 이름이 없으면 알린다',()=>{
+ assert.deepEqual(presetErrors(cfg),[]);const c=clone(cfg);delete c.selection.perPillarMin;assert.match(presetErrors(c)[0],/apply-preset/);
+ const k=clone(cfg);k.dashboard.preset='standard-kit';k.dashboard.cardLabels=['pillar','point','grades'];
+ k.dashboard.registration.requiredFields=['url','pillar','point','grades'].map(field=>({field,source:'candidate.'+field}));
+ const told=x=>configWarnings(x).some(w=>w.includes('sync-dashboard.mjs'));assert.equal(told(k),true);
+ k.dashboard.registration.requiredFields.push({field:'run',source:'runId'});assert.equal(told(k),false);
 });

@@ -221,13 +221,16 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
  return e;
 }
 
+// 예약을 돌리기 전에 꼭 있어야 하는 권장값. 없으면 기둥별 개수·포인트·채점 검사가 통째로 꺼진 채 돈다
+export const presetErrors=c=>['perPillarMin','minChannelFit'].filter(k=>c?.selection?.[k]===undefined).map(k=>'옛 권장값 — selection.'+k+' 가 없음. node scripts/apply-preset.mjs 로 지금 권장값을 넣고 다시 검사한다');
+
 // 오류는 아니지만 알려야 하는 것
 export function configWarnings(c){
  const w=[];
  // 대시보드는 새 판인데 설정이 옛 값이면 기둥·채점이 조용히 빠진다
  if(isStandardKit(c)){
   const fields=(c.dashboard.registration?.requiredFields??[]).map(x=>x?.field), labels=cardLabels(c);
-  if(!labels.includes('grades')||c.dashboard.cardLabels?.includes?.('factors')||labels.some(k=>!fields.includes(k)))w.push('카드에 저장하는 것이 대시보드와 안 맞을 수 있음 — 지금 저장: '+(labels.join('·')||'없음')+'. 로그인된 대시보드에서 확인해 node scripts/sync-dashboard.mjs 를 돌린다(docs/대시보드_연결_통합판.md 6절 3번)');
+  if(!labels.includes('grades')||c.dashboard.cardLabels?.includes?.('factors')||[...labels,'run'].some(k=>!fields.includes(k)))w.push('카드에 저장하는 것이 대시보드와 안 맞을 수 있음 — 지금 저장: '+(labels.join('·')||'없음')+'. 로그인된 대시보드에서 확인해 node scripts/sync-dashboard.mjs 를 돌린다(docs/대시보드_연결_통합판.md 6절 3번)');
  }
  // 6.2.0 전의 설정: 지금 지시문(피드 한 바퀴 뒤 모자란 기둥부터 검색)과 회차 검사(피드 몫)가 서로 어긋난다
  if(Array.isArray(c?.account?.pillars)&&c.account.pillars.some(x=>str(x?.name))&&c.selection?.perPillarMin===undefined)w.push('옛 권장값 — 기둥마다 최소 개수(selection.perPillarMin)가 없음. node scripts/apply-preset.mjs 로 지금 권장값을 넣고 다시 검사한다');
@@ -253,6 +256,7 @@ if(isMain(import.meta.url)){
    const c=JSON.parse((await fs.readFile(file,'utf8')).replace(/^﻿/,''));
    const ready=args.includes('--ready');
    const errors=validateConfig(c,{allowIncomplete:example,requireReady:ready});
+   if(ready)errors.push(...presetErrors(c));
    if(!example)errors.push(...await validateEvidence(c,root));
    if(errors.length){console.error(errors.join('\n'));process.exitCode=1}
    else console.log(JSON.stringify({valid:true,example,readyChecked:ready,warnings:configWarnings(c),note:'구조 검사만 통과. 실제 사이트 확인은 따로 해야 함'},null,2));

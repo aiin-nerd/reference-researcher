@@ -4,7 +4,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig,TRAINING_ACTIONS,feedQuota,searchAllowance,cardLabels} from './validate-config.mjs';
+import {validateConfig,TRAINING_ACTIONS,feedQuota,searchAllowance,cardLabels,isStandardKit,ELEMENTS,GRADES} from './validate-config.mjs';
+import {validateCandidate} from './validate-candidate.mjs';
 import {text,iso} from './validate-evidence.mjs';
 import {parsePostUrl,isMain} from './platform.mjs';
 
@@ -15,6 +16,9 @@ export const FEED_STOP=['feed-share-met','max-cycles','time-limit','blocked'];
 const count=x=>Number.isInteger(x)&&x>=0;
 const lower=x=>String(x??'').replace(/^@/,'').toLowerCase();
 const share=x=>x&&count(x.sampled)&&count(x.fit)&&x.fit<=x.sampled&&x.sampled>0;
+
+// 목표와 기둥 수에 세는 카드: 분석과 재조회까지 끝났고, 뒤늦게 빼는 이유가 나오지 않은 것
+export const counted=x=>x?.analyzed===true&&x?.verified===true&&!text(x?.excludedAfter);
 
 // 등록된 것 중 피드:검색 실제 비율(%)
 export function actualMix(w){
@@ -46,13 +50,14 @@ export const summaryLine=(found,goal)=>found===0?`이번 회차에 쓸 만한 �
 
 // 최종 보고의 첫머리. 부분·차단이거나 목표에 못 미쳤으면 원인과 할 일이 늘 붙는다.
 export function reportHead(w,config){
- const found=w.registered.length, goal=config.selection.goalMin, stopped=w.status!=='complete', short=found<goal;
+ const found=w.registered.filter(counted).length, goal=config.selection.goalMin, stopped=w.status!=='complete', short=found<goal;
  const head=['판정: '+RUN_STATUS[w.status],'요약: '+summaryLine(found,goal)];
  if(stopped||short)head.push('원인: '+causeText(stopped?w.cause:w.shortfallReason),'할 일: '+(actionText(w.nextActions[0])||'지금 하실 일은 없어요.'));
  return head;
 }
 
-export function validateRun(w,config,{final=false}={}){
+// candidates: {영상ID: 후보 파일 내용 | null}. 주면 등록한 것마다 후보 파일을 다시 검사한다(명령줄에서는 늘 준다)
+export function validateRun(w,config,{final=false,candidates}={}){
  const errors=validateConfig(config);
  if(errors.length)return errors;
  const need=(ok,msg)=>{if(!ok)errors.push(msg)};
@@ -179,20 +184,43 @@ export function validateRun(w,config,{final=false}={}){
    if(mix.feed<quota&&stop.reason!=='feed-share-met')need(text(w.ratioShortfallReason),'피드 몫 미달 이유(ratioShortfallReason) 필요');
   }
  }
+ if(final&&q.perPillarMin!==undefined&&reg.length>0){
+  const kit=isStandardKit(config);
+  // 대시보드가 받는 것에 맞추지 않은 회차는 기둥·채점이 빈 채로 담긴다
+  if(kit)need(iso(config.dashboard.labelsCheckedAt)&&Date.parse(config.dashboard.labelsCheckedAt)>=Date.parse(w.startedAt),'이번 회차에 대시보드와 맞추지 않음 — node scripts/sync-dashboard.mjs 를 돌리고(0절 5번), 기둥·포인트·채점이 빠진 카드가 있으면 label 로 채운다');
+  for(const x of reg){
+   if(!x||typeof x!=='object')continue;
+   const tag='등록 '+(x.cardNo||x.videoId)+': ';
+   if(text(x.excludedAfter))need([...x.excludedAfter.trim()].length>=5,tag+'뒤늦게 뺀 이유(excludedAfter)를 구체적으로');
+   if(labels.includes('grades'))need(x.grades&&Object.keys(ELEMENTS).every(k=>GRADES.includes(x.grades[k])),tag+'카드에 보낸 다섯 칸 채점(grades) 기록 필요');
+   if(kit&&x.verified){
+    need(x.isNew===true||text(x.isNew),tag+'목록에서 NEW(latest)가 붙었는지 확인해 isNew 에 true, 안 붙었으면 까닭을 적기');
+    if(x.grades?.visual==='상')need(text(x.shots),tag+'시각 후킹이 상이면 첫 3초 네 컷 결과(shots: "ok" 또는 안 된 까닭) 필요');
+   }
+   if(candidates!==undefined){
+    const c=candidates[x.videoId];
+    if(!c){errors.push(tag+'후보 파일(candidates/'+x.videoId+'.json)이 없음 — 후보 검사를 거치지 않은 등록');continue}
+    for(const e of validateCandidate(c,config))errors.push(tag+'후보 검사 '+e);
+    need(c.score===x.score&&c.pillar===x.pillar,tag+'점수·기둥이 후보 파일과 다름');
+    if(labels.includes('grades'))need(Object.keys(ELEMENTS).every(k=>c.grades?.[k]===x.grades?.[k]),tag+'채점이 후보 파일과 다름');
+   }
+  }
+ }
+ const found=reg.filter(counted).length;
  if(final){
   const ids=knownIds(w,config);
   need(w.status!=='in-progress','최종 보고에는 정상 완료/부분/차단 중 하나');
   if(!dedicated)need(text(w.viewOnlyNotice),'보기 전용 설치는 "전용 계정을 쓰지 않아 추천 피드를 길들이지 못한다"는 안내(viewOnlyNotice)를 보고에 남겨야 함');
-  if(reg.length<q.goalMin)need(w.status==='complete'?plainCause(w.shortfallReason,ids):text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 한국어 한 줄로, "목표 미달"처럼 상태만 적거나 내부 번호·코드 이름을 넣지 않는다. 기준을 낮춰 채우지 않는다');
+  if(found<q.goalMin)need(w.status==='complete'?plainCause(w.shortfallReason,ids):text(w.shortfallReason),'목표('+q.goalMin+'개)에 못 미친 이유 필요 — 한국어 한 줄로, "목표 미달"처럼 상태만 적거나 내부 번호·코드 이름을 넣지 않는다. 기준을 낮춰 채우지 않는다');
   if(q.koreanMaxSharePercent!==undefined&&reg.length>0){
    // 0 이면 한 개도 담지 않는다. 0 이 아니면 등록이 적은 날에도 한 개는 담을 수 있다
    const kr=reg.filter(x=>x?.country==='KR').length, max=q.koreanMaxSharePercent===0?0:Math.max(1,Math.floor(reg.length*q.koreanMaxSharePercent/100));
    need(kr<=max,'한국 계정 등록 수('+kr+'개)가 회차 등록의 '+q.koreanMaxSharePercent+'%('+max+'개)를 넘음');
   }
   if(q.perPillarMin!==undefined&&ac.ok===true){
-   const short=config.account.pillars.map(p=>p.name).filter(n=>reg.filter(x=>x?.pillar===n).length<q.perPillarMin);
+   const short=config.account.pillars.map(p=>p.name).filter(n=>reg.filter(x=>x?.pillar===n&&counted(x)).length<q.perPillarMin);
    if(short.length){
-    for(const n of short)need(text(w.pillarShortfall?.[n]),'기둥 "'+n+'"을 '+q.perPillarMin+'개 채우지 못한 이유(pillarShortfall) 필요');
+    for(const n of short)need(text(w.pillarShortfall?.[n]),'기둥 "'+n+'"을 '+q.perPillarMin+'개 채우지 못한 이유(pillarShortfall) 필요 — 분석과 재조회까지 끝난 카드만 센다');
     const used=Math.max(m.training+m.feed+m.search+(Number.isFinite(m.other)?m.other:0),(Date.parse(w.updatedAt)-Date.parse(w.startedAt))/60000);
     need(used>=l.maxMinutes-l.reserveMinutes||reg.length>=q.maxPerRun||fn.collected>=l.maxUniqueVideos-50||(w.paidCalls??0)>=l.maxPaidAnalyses||w.status!=='complete'&&failures.some(x=>x&&x.blocking===true),'모자란 기둥('+short.join(', ')+')이 있는데 시간이 남음 — 키워드 검색을 더 한다. 막혀서 멈췄으면 failures 에 blocking: true 로 적는다');
    }
@@ -208,7 +236,7 @@ export function validateRun(w,config,{final=false}={}){
    need(plainCause(w.cause,ids),'부분·차단 보고는 원인(cause) 한 줄 필요 — 무슨 일이 왜 있었는지 한국어로. "실행 실패" 같은 상태, 로그 원문, 내부 번호·코드 이름은 안 됨');
   }
   // 첫 할 일은 보고 첫머리에 그대로 나간다
-  if(w.status==='partial'||w.status==='blocked'||reg.length<q.goalMin&&nextActions.length>0)need(plainLine(actionText(nextActions[0]),ids),'첫 할 일(nextActions[0])은 사용자가 할 일 하나를 한국어 한 줄로(없으면 "지금 하실 일은 없어요.") — 내부 번호·코드 이름·로그는 둘째 항목부터');
+  if(w.status==='partial'||w.status==='blocked'||found<q.goalMin&&nextActions.length>0)need(plainLine(actionText(nextActions[0]),ids),'첫 할 일(nextActions[0])은 사용자가 할 일 하나를 한국어 한 줄로(없으면 "지금 하실 일은 없어요.") — 내부 번호·코드 이름·로그는 둘째 항목부터');
  }
  return errors;
 }
@@ -221,7 +249,9 @@ if(isMain(import.meta.url)){
   const w=await read(path.resolve(root,process.argv[i+1]));
   const config=await read(path.join(root,'config/account.json'));
   const final=process.argv.includes('--final');
-  const errors=validateRun(w,config,{final});
+  const candidates={};
+  if(final)for(const x of Array.isArray(w.registered)?w.registered:[])if(/^[A-Za-z0-9_-]+$/.test(x?.videoId??''))candidates[x.videoId]=await read(path.join(root,'candidates',x.videoId+'.json')).catch(()=>null);
+  const errors=validateRun(w,config,{final,...(final?{candidates}:{})});
   if(errors.length){console.error(errors.join('\n'));process.exitCode=1}
   else console.log(JSON.stringify({valid:true,final,status:RUN_STATUS[w.status],mix:actualMix(w),cyclesRun:Array.isArray(w.cycles)?w.cycles.length:0,...(final?{reportHead:reportHead(w,config)}:{}),note:'기록의 앞뒤가 맞는지만 봄. 기록이 사실인지는 직접 확인해야 함'},null,2));
  }catch(e){console.error(e.message);process.exitCode=1}
