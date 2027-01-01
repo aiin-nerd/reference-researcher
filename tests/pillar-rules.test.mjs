@@ -20,7 +20,7 @@ const cfg=applyPreset(base,await readJSON('config/preset.json'));
 cfg.dashboard.labelsCheckedAt='2026-12-29T02:05:00+09:00'; // 회차를 시작하며 대시보드와 맞췄다
 const names=cfg.account.pillars.map(p=>p.name);
 const lineOf=n=>cfg.discovery.searchPlan.find(p=>p.pillar===n);
-const item=(i,pillar,country='US')=>({videoId:'TESTVIDEO'+i,url:`https://www.instagram.com/reel/TESTVIDEO${i}/`,account:'creator.'+i,source:'search',queryId:lineOf(pillar).id,pillar,country,score:8,ratio:6,reason:'형식을 가져올 만함',analyzed:true,verified:true,labeled:true,isNew:true,grades:{visual:'하',line:'하',format:'하',structure:'하',topic:'하'},analyzeAttempts:1,cardNo:'R-9'+i});
+const item=(i,pillar,country='US')=>({videoId:'TESTVIDEO'+i,url:`https://www.instagram.com/reel/TESTVIDEO${i}/`,account:'creator.'+i,source:'search',queryId:lineOf(pillar).id,pillar,country,score:6,ratio:6,reason:'형식을 가져올 만함',analyzed:true,verified:true,labeled:true,isNew:true,grades:{visual:'하',line:'하',format:'하',structure:'하',topic:'하'},analyzeAttempts:1,cardNo:'R-9'+i});
 const run=(reg,{hours=2,...x}={})=>({runId:'2026-12-29-run-1',date:'2026-12-29',platform:'instagram',status:'complete',startedAt:'2026-12-29T02:00:00+09:00',updatedAt:new Date(Date.parse('2026-12-29T02:00:00+09:00')+hours*3600e3).toISOString(),
  accountCheck:{expected:cfg.research.accountId,observed:cfg.research.accountId,ok:true},minutes:{training:20,feed:40,search:40,other:10},
  cycles:[{n:1,fitBefore:{sampled:30,fit:5,firstCutFit:1},trained:true,trainingMinutes:20,fitAfter:{sampled:30,fit:12,firstCutFit:3},refreshed:false,feedMinutes:40,seen:180,opened:10,feedPassed:0}],cyclesRun:1,feedStop:{reason:'max-cycles'},
@@ -52,10 +52,10 @@ test('새로 만든 검색어는 기둥 이름과 함께 적는다',()=>{
 
 function candidate(){
  const p=lineOf(names[2]);
- const c={platform:'instagram',source:'search',region:'KR',country:'KR',videoId:'TESTVIDEO77',account:'bakery.owner',url:'https://www.instagram.com/reel/TESTVIDEO77/',views:900000,medianViews:50000,likes:9000,comments:300,score:8,scoreBreakdown:{channelFit:3,reproducible:1,viral:2,format:2,pillarGap:0},pillar:p.pillar,
-  grades:{visual:'중',line:'상',format:'하',structure:'하',topic:'중'},point:'멘트 후킹: “새벽 4시에 빵 200개를 굽습니다.” → “[이른 시각]에 [많은 숫자]를 합니다” 숫자 두 개라 얼마나 바쁜지 그려져요.\n내 계정에서는: 새 메뉴 내는 날 준비를 같은 방식으로 보여 줄 수 있어요.\n설명 없이 손만 보여 주는 점을 살려요.',
+ const c={platform:'instagram',source:'search',region:'KR',country:'KR',videoId:'TESTVIDEO77',account:'bakery.owner',url:'https://www.instagram.com/reel/TESTVIDEO77/',views:900000,medianViews:50000,likes:9000,comments:300,score:6,scoreBreakdown:{channelFit:3,reproducible:1,viral:2,pillarGap:0},pillar:p.pillar,
+  grades:{visual:'중',line:'상',format:'하',structure:'하',topic:'중'},point:'멘트 후킹: “새벽 4시에 빵 200개를 굽습니다.” → “[이른 시각]에 [많은 숫자]를 합니다” 숫자 두 개라 얼마나 바쁜지 그려져요.\n설명 없이 손만 보여 주는 점을 살려요.',
   qc:{opening:'가게 불을 켠다',middle:'반죽을 한다',ending:'첫 손님이 온다',ctaDestination:'없음'},
-  fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,adaptation:'새 메뉴 내는 날로 바꾼다',decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256,
+  fit:{strategyRevision:cfg.account.strategy.revision,topic:p.topic,audience:'만드는 과정이 궁금한 사람',pillar:p.pillar,direction:'과정을 보여 준다',exclusionsClear:true,decision:'accept',queryId:p.id,planSHA256:cfg.discovery.planSHA256,
    closestExample:{url:cfg.discovery.pillarGuides.find(g=>g.pillar===p.pillar).examples[0].url,sameReason:'새벽 준비를 그대로 보여 줘서 가게 주인의 하루가 궁금한 사람이 본다'}}};
  c.evidence={sourceUrl:c.url,observations:[{id:'a',section:'opening',locator:'0초',text:'새벽 네 시, 가게 불을 켠다'},{id:'b',section:'middle',locator:'10초',text:'반죽을 치대고 오븐에 넣는다'},{id:'c',section:'ending',locator:'25초',text:'첫 손님이 빵을 받아 간다'}]};
  const rules=[...new Set([...cfg.account.avoid,...cfg.account.strategy.doNotPursue,...cfg.selection.exclusionRules])];
@@ -75,11 +75,11 @@ test('레퍼런싱 포인트가 3~4줄이 아니거나 나라가 없으면 등�
  }
 });
 
-test('계정 적합도 3점, 총점 8점 미만은 조회수가 높아도 등록하지 않는다',()=>{
+test('계정 적합도 3점, 총점 6점 미만은 조회수가 높아도 등록하지 않는다',()=>{
  const low=candidate();Object.assign(low.c.scoreBreakdown,{channelFit:2,reproducible:2});low.seal();
  assert.ok(validateCandidate(low.c,cfg).some(e=>e.includes('계정 적합도 미달')));
- const seven=candidate();seven.c.scoreBreakdown.format=1;seven.c.score=7;seven.seal();
- assert.ok(validateCandidate(seven.c,cfg).some(e=>e.includes('선별 점수 미달')));
+ const five=candidate();five.c.scoreBreakdown.reproducible=0;five.c.score=5;five.seal();
+ assert.ok(validateCandidate(five.c,cfg).some(e=>e.includes('선별 점수 미달')));
 });
 test('권장값을 넣은 설정이 검사를 통과한다',()=>{assert.deepEqual(validateConfig(cfg),[]);assert.equal(cfg.selection.goalMin,8);assert.equal(cfg.limits.maxMinutes,300)});
 test('제외 기준마다 걸리는지 확인하지 않으면 등록하지 않는다',()=>{
@@ -128,16 +128,16 @@ test('다섯 칸 채점: 모두 상·중·하, 상인 칸마다 포인트에 줄
  const run=(change,labels)=>{const x=candidate();change(x.c);x.seal();return validateCandidate(x.c,labels?withLabels(labels):cfg)};
  const on=['pillar','point','grades'], G=o=>({visual:'하',line:'하',format:'하',structure:'하',topic:'하',...o});
  assert.deepEqual(run(()=>{},on),[]);
- assert.deepEqual(run(c=>{c.grades=G();c.point='가져올 점: 짧게 끝나요.\n내 계정에서는: 견본 소재로 해 본다.'},on),[]);
+ assert.deepEqual(run(c=>{c.grades=G();c.point='가져올 점: 짧게 끝나요.'},on),[]);
  for(const bad of [undefined,[],['line'],{line:'상'},G({line:'최상'}),G({etc:'상'})])assert.ok(run(c=>{if(bad)c.grades=bad;else delete c.grades},on).some(e=>e.includes('다섯 칸')),JSON.stringify(bad));
  assert.deepEqual(validateConfig(withLabels(['pillar','point','factors'])),[]);
  assert.deepEqual(cardLabels(withLabels(['pillar','point','factors'])),['pillar','point']);
  assert.ok(run(c=>{c.grades=G({line:'상',topic:'상'})},on).some(e=>e.includes('칸 이름')));
  assert.deepEqual(run(c=>{delete c.grades},['pillar','point']),[]);
- const fmt=line=>run(c=>{c.grades=G({format:'상'});c.point=line+'\n내 계정에서는: 견본 소재로 해 본다.'},on);
+ const fmt=line=>run(c=>{c.grades=G({format:'상'});c.point=line+''},on);
  assert.deepEqual(fmt('형식: 소문 직접 검증. 소문 보여 주기 → 똑같이 따라 하기 → 사실인지 판정하기. 답이 끝에 나와서 끝까지 보게 돼요.'),[]);
  for(const bad of ['소문을 직접 재 보고 숫자는 끝에 알려 줘요.','소문 보여 주기 → 판정하기. 답이 끝에 나와요.','소문 보여 주기 → 따라 하기 → 판정하기'])assert.ok(fmt('형식: 소문 직접 검증. '+bad).some(e=>e.includes('포맷 이름')),bad);
- const part=(k,line)=>run(c=>{c.grades=G({[k]:'상'});c.point=line+'\n내 계정에서는: 견본 소재로 해 본다.'},on);
+ const part=(k,line)=>run(c=>{c.grades=G({[k]:'상'});c.point=line+''},on);
  assert.deepEqual(part('visual','시각 후킹: 건드리면 반응하는 화면. 누르자 넘어져서 진짜처럼 보여요. 결과물을 손으로 건드려요.'),[]);
  assert.ok(part('visual','시각 후킹: 손으로 화면을 건드려요.').some(e=>e.includes('장치 이름')));
  for(const bad of ['숫자로 열어요.','“문장만 있어요.” 궁금해요.','“문장.” → “빈칸이 없는 템플릿” 궁금해요.'])assert.ok(part('line','멘트 후킹: '+bad).some(e=>e.includes('빈칸 템플릿')),bad);
@@ -218,18 +218,27 @@ test('새 기둥은 예시를 기다리고, 지웠다 되살린 기둥은 예시
 
 // ── 이미 쓰던 설정을 새 판으로 올릴 때 ──
 test('옛 설정은 경고로 알리고, 권장값을 넣으면 사라진다. 바뀐 칸을 보여 준다',async()=>{
- const old=await makeConfig('instagram',{dedicated:true});old.selection.minScore=7;
+ const old=await makeConfig('instagram',{dedicated:true});old.selection.minScore=7;delete old.selection.scoreMax;
  assert.deepEqual(validateConfig(old),[]);
  assert.ok(configWarnings(old).some(w=>w.startsWith('옛 권장값')));
  const next=applyPreset(old,await readJSON('config/preset.json'));
  assert.ok(!configWarnings(next).some(w=>w.startsWith('옛 권장값')));
  const changed=Object.fromEntries(presetChanges(old,next).map(x=>[x.field,[x.from,x.to]]));
- assert.deepEqual(changed['selection.minScore'],[7,8]);
+ assert.deepEqual(changed['selection.minScore'],[7,6]);assert.deepEqual(changed['selection.scoreMax'],[null,8]);
  assert.deepEqual(changed['selection.perPillarMin'],[null,2]);
  assert.deepEqual(changed['discovery.feedPolicy.feedSharePercent'],[70,0]);
  assert.deepEqual(changed['limits.maxMinutes'],[240,300]);
  assert.equal(changed['selection.maxPerRun'],undefined);
  assert.deepEqual(presetChanges(next,applyPreset(next,await readJSON('config/preset.json'))),[]);
+});
+
+// ── 6.12.0: 점수가 10점 만점에서 8점 만점으로 바뀌었다 ──
+test('권장값을 다시 넣지 않은 옛 설정(10점 만점, 8점 이상)도 같은 기준인 6점으로 본다',()=>{
+ const old=structuredClone(cfg);old.selection.minScore=8;delete old.selection.scoreMax;
+ assert.deepEqual(validateConfig(old),[]);
+ const six=candidate();six.seal();assert.deepEqual(validateCandidate(six.c,old),[]);
+ const five=candidate();five.c.scoreBreakdown.reproducible=0;five.c.score=5;five.seal();
+ assert.ok(validateCandidate(five.c,old).some(e=>e.includes('선별 점수 미달')));
 });
 
 // ── 6.11.0: 빠뜨려도 지나가던 것을 막는다 ──
@@ -262,7 +271,7 @@ test('후보 파일이 없거나 기록과 다른 등록은 막는다',()=>{
  const {c,seal}=candidate();seal();assert.deepEqual(validateCandidate(c,cfg),[]);
  const it={...item(77,names[2],'KR'),account:c.account,url:c.url,videoId:c.videoId,queryId:c.fit.queryId,grades:c.grades};
  const tell=(o,x=c)=>validateRun(run([{...it,...o}]),cfg,{final:true,candidates:{[c.videoId]:x}}).filter(e=>e.startsWith('등록 '));
- assert.deepEqual(tell({}),[]);assert.ok(tell({score:9}).some(e=>/점수·기둥/.test(e)));assert.ok(tell({grades:{...G0}}).some(e=>/채점이 후보/.test(e)));assert.ok(tell({},{...c,score:7}).some(e=>/후보 검사/.test(e)));
+ assert.deepEqual(tell({}),[]);assert.ok(tell({score:7}).some(e=>/점수·기둥/.test(e)));assert.ok(tell({grades:{...G0}}).some(e=>/채점이 후보/.test(e)));assert.ok(tell({},{...c,score:5}).some(e=>/후보 검사/.test(e)));
 });
 test('권장값이 없는 옛 설정은 예약 준비 검사에서 막는다. 등록 칸에 회차 이름이 없으면 알린다',()=>{
  assert.deepEqual(presetErrors(cfg),[]);const c=clone(cfg);delete c.selection.perPillarMin;assert.match(presetErrors(c)[0],/apply-preset/);

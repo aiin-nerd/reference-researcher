@@ -18,6 +18,9 @@ export const isStandardKit=c=>c?.dashboard?.preset==='standard-kit'||/\/api\/ref
 // 다섯 칸 채점. 대시보드 레퍼런싱 요소의 칸 이름과 같다
 export const ELEMENTS=Object.freeze({visual:'시각 후킹',line:'멘트 후킹',format:'형식',structure:'대본 구조',topic:'주제'});
 export const GRADES=['상','중','하'];
+// 점수는 8점 만점(6.12.0). scoreMax 가 없는 설정은 10점 만점이던 때의 기준이라, 빠진 2점을 덜어서 본다
+export const SCORE_MAX=8;
+export const minScoreOf=q=>q?.scoreMax===SCORE_MAX?q.minScore:Math.max(0,q.minScore-2);
 // 피드 몫: 등록 n개 중 피드에서 나와야 하는 수(올림)와 검색으로 채울 수 있는 수(올림)
 export const feedQuota=(n,feedPolicy)=>Math.ceil(n*feedPolicy.feedSharePercent/100);
 export const searchAllowance=(n,feedPolicy)=>Math.ceil(n*feedPolicy.searchSharePercent/100);
@@ -150,7 +153,8 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
  // ── 선별 기준
  for(const k of ['firstCutMinLikes','firstCutMinComments','missingViewsMinLikes'])need(integer(q[k],0),k+' 0 이상 정수');
  need(q.minViews===STANDARD.minViews&&q.minVsMedian===STANDARD.minVsMedian&&q.viewsRule===STANDARD.viewsRule,'조회수 기준은 키트 공통값: 조회수 200000 이상 또는 최근 약 12개 중앙값의 5배 이상 (viewsRule=either)');
- need(num(q.minScore,0,10),'점수 0~10');
+ need(q.scoreMax===undefined||q.scoreMax===SCORE_MAX,'점수 만점(selection.scoreMax)은 '+SCORE_MAX);
+ need(num(q.minScore,0,q.scoreMax===SCORE_MAX?SCORE_MAX:10),'최소 점수(selection.minScore)는 0~'+SCORE_MAX);
  need(integer(q.maxPerRun,1,STANDARD.maxPerRunCap),'회차 등록 상한은 1~'+STANDARD.maxPerRunCap);
  need(integer(q.goalMin,1)&&q.goalMin<=q.maxPerRun,'회차 목표는 1 이상, 등록 상한 이하');
  need(integer(q.searchRegistrationMax,0)&&q.searchRegistrationMax<=q.maxPerRun,'검색 경로 등록 상한은 회차 상한 이하');

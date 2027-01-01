@@ -13,7 +13,7 @@ const CARD={shortcode:'AAAAAAAAAA1',status:'analyzed',hidden:false,pillar:null,p
 const KIT={version:'0.33.2',modules:{pillars:true}};
 const stale=c=>configWarnings(c).some(w=>w.includes('sync-dashboard.mjs'));
 const G=o=>({visual:'하',line:'하',format:'하',structure:'하',topic:'하',...o});
-const POINT='가져올 점: 짧게 끝나요.\n내 계정에서는: 냉장고 문을 여는 장면으로 시작해요.';
+const POINT='가져올 점: 짧게 끝나요.';
 
 test('옛 설정(6.2~6.4 모양)도 새 대시보드에 맞춰진다: 기둥·포인트·채점이 모두 들어가고 factors 는 사라진다',()=>{
  for(const old of [undefined,[],['pillar','point'],['point'],['pillar','point','factors']]){
@@ -55,14 +55,14 @@ test('빈칸이 있는 카드만 고른다. 분석 전·숨김·다 찬 카드�
  assert.deepEqual([r.missing,r.counts],[2,{pillar:1,point:2,grades:1}]);
 });
 test('답은 빈칸만 담고, 적혀 있던 기둥과 정답 채점은 보내지 않는다',()=>{
- const r=checkAnswers([{shortcode:'AAAAAAAAAA1',pillar:'장보기',point:POINT,grades:G()},{shortcode:'CCCCCCCCCC3',pillar:'장보기',grades:G(),point:'주제: 좁은 소재예요.\n내 계정에서는: 냉장고를 열어요.'}],cards,full);
+ const r=checkAnswers([{shortcode:'AAAAAAAAAA1',pillar:'장보기',point:POINT,grades:G()},{shortcode:'CCCCCCCCCC3',pillar:'장보기',grades:G(),point:'주제: 좁은 소재예요.'}],cards,full);
  assert.deepEqual(r.errors,[]);
- assert.deepEqual(r.items,[{shortcode:'AAAAAAAAAA1',pillar:'장보기',point:POINT,grades:G()},{shortcode:'CCCCCCCCCC3',point:'주제: 좁은 소재예요.\n내 계정에서는: 냉장고를 열어요.'}]);
+ assert.deepEqual(r.items,[{shortcode:'AAAAAAAAAA1',pillar:'장보기',point:POINT,grades:G()},{shortcode:'CCCCCCCCCC3',point:'주제: 좁은 소재예요.'}]);
 });
 test('틀린 답은 막는다: 없는 기둥, 까닭 없는 미분류, 상인 칸의 줄 빠짐, 모르는 영상',()=>{
  const one=x=>checkAnswers([{shortcode:'AAAAAAAAAA1',pillar:'집밥',point:POINT,grades:G(),...x}],cards,full).errors;
  assert.deepEqual(one({}),[]);
- for(const x of [{pillar:'없는 기둥'},{pillar:null},{grades:G({topic:'상'})},{grades:{topic:'상'}},{point:'한 줄'},{point:'가져올 점: 짧아요.\n조심할 점: 협찬이에요.'},{point:'주제: 좁아요.\n내 계정에서는: 해 봐요.'},{shortcode:'ZZZZZZZZZZ9'},{shortcode:'BBBBBBBBBB2'}])assert.ok(one(x).length,JSON.stringify(x));
+ for(const x of [{pillar:'없는 기둥'},{pillar:null},{grades:G({topic:'상'})},{grades:{topic:'상'}},{point:'한 줄'},{point:''},{point:'주제: 좁아요.'},{shortcode:'ZZZZZZZZZZ9'},{shortcode:'BBBBBBBBBB2'}])assert.ok(one(x).length,JSON.stringify(x));
 });
 test('어느 기둥에도 안 맞는 영상은 미분류로 두고 다시 묻지 않는다. 기둥이 바뀌면 다시 묻는다',()=>{
  const r=checkAnswers([{shortcode:'AAAAAAAAAA1',pillar:null,noPillarReason:'여행 영상이다',point:POINT,grades:G()}],cards,full);

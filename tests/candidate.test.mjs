@@ -9,8 +9,8 @@ function withViews(c,views,medianViews,source='search'){
   const cand=makeCandidate(c,source);
   Object.assign(cand,{views,medianViews});
   const v=viewsVerdict(cand,c.selection);
-  cand.scoreBreakdown={channelFit:3,reproducible:2,viral:v.viralScore,format:2,pillarGap:0};
-  cand.score=7+v.viralScore;
+  cand.scoreBreakdown={channelFit:3,reproducible:2,viral:v.viralScore,pillarGap:0};
+  cand.score=5+v.viralScore;
   return review(cand,c);
 }
 
@@ -49,15 +49,15 @@ test('조회수 기준: 20만 이상이면 중앙값을 못 쟀어도 이유를 
 });
 test('조회수를 끝내 못 본 예외는 좋아요 기준과 이유가 있어야 하고 바이럴 점수는 0',async()=>{
   const c=await makeConfig();const cand=makeCandidate(c,'search');
-  Object.assign(cand,{views:null,medianViews:null,likes:c.selection.missingViewsMinLikes,viewsUnverifiedReason:'프로필 조회수 표시가 보이지 않음',score:8,scoreBreakdown:{channelFit:3,reproducible:2,viral:0,format:2,pillarGap:1}});
+  Object.assign(cand,{views:null,medianViews:null,likes:c.selection.missingViewsMinLikes,viewsUnverifiedReason:'프로필 조회수 표시가 보이지 않음',score:6,scoreBreakdown:{channelFit:3,reproducible:2,viral:0,pillarGap:1}});
   assert.deepEqual(validateCandidate(review(cand,c),c),[]);
   cand.likes=c.selection.missingViewsMinLikes-1;fails(review(cand,c),c,/조회수 미확인 예외/);
 });
 test('바이럴 점수와 합계는 실제 숫자에서 계산한 값과 같아야 한다',async()=>{
   const c=await makeConfig();
-  let cand=makeCandidate(c,'search');cand.scoreBreakdown.viral=1;cand.score=7;fails(review(cand,c),c,/바이럴 점수는 조회수 기준에서 계산한 값/);
-  cand=makeCandidate(c,'search');cand.score=9;fails(review(cand,c),c,/점수 합계가 내역과 다름/);
-  cand=makeCandidate(c,'search');cand.scoreBreakdown={channelFit:1,reproducible:1,viral:2,format:1,pillarGap:0};cand.score=5;fails(review(cand,c),c,/선별 점수 미달/);
+  let cand=makeCandidate(c,'search');cand.scoreBreakdown.viral=1;cand.score=6;fails(review(cand,c),c,/바이럴 점수는 조회수 기준에서 계산한 값/);
+  cand=makeCandidate(c,'search');cand.score=8;fails(review(cand,c),c,/점수 합계가 내역과 다름/);
+  cand=makeCandidate(c,'search');cand.scoreBreakdown={channelFit:1,reproducible:1,viral:2,pillarGap:0};cand.score=4;fails(review(cand,c),c,/선별 점수 미달/);
 });
 test('피드 후보: semanticFit 이 없으면 실패',async()=>{
   const c=await makeConfig('tiktok',{dedicated:true});const cand=makeCandidate(c,'feed');
@@ -104,7 +104,7 @@ test('발견 경로는 feed 또는 search 만',async()=>{
 test('해시: 후보 내용이 바뀌면 값이 달라지고, 검토 칸만 바뀌면 그대로다',async()=>{
   const c=await makeConfig();const cand=makeCandidate(c,'search');const before=candidateDigest(cand);
   assert.match(before,/^[a-f0-9]{64}$/);
-  for(const change of [x=>{x.views+=1},x=>{x.caption+='!'},x=>{x.evidence.observations[0].text+=' '},x=>{x.fit.adaptation='다르게 쓴다'},x=>{x.score=9},x=>{x.source='feed'}]){
+  for(const change of [x=>{x.views+=1},x=>{x.caption+='!'},x=>{x.evidence.observations[0].text+=' '},x=>{x.fit.audience='다르게 쓴다'},x=>{x.score=8},x=>{x.source='feed'}]){
     const copy=clone(cand);change(copy);assert.notEqual(candidateDigest(copy),before);
   }
   const copy=clone(cand);copy.review.resolution='검토 문장만 고침';copy.review.subjectSHA256='x';

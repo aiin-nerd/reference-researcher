@@ -15,7 +15,8 @@
   "selection": {
     "perPillarMin": 2,
     "minChannelFit": 3,
-    "minScore": 8,
+    "minScore": 6,
+    "scoreMax": 8,
     "maxPerRun": 15,
     "searchRegistrationMax": 15
   },

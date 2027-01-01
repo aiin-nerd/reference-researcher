@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig,cardLabels,ELEMENTS,GRADES,guidesOf,guideOf} from './validate-config.mjs';
+import {validateConfig,cardLabels,ELEMENTS,GRADES,SCORE_MAX,minScoreOf,guidesOf,guideOf} from './validate-config.mjs';
 import {digest,text,iso,contains,normalize,validateEvidence} from './validate-evidence.mjs';
 import {HANDLE,parsePostUrl,isMain} from './platform.mjs';
 
@@ -21,7 +21,7 @@ export function viewsVerdict(c,q){
  const pass=q.viewsRule==='either'?(byViews||byMedian):(byViews&&byMedian);
  return {byViews,byMedian,ratio,pass,viralScore:(byViews?1:0)+(byMedian?1:0)};
 }
-const BREAKDOWN={channelFit:3,reproducible:2,viral:2,format:2,pillarGap:1};
+const BREAKDOWN={channelFit:3,reproducible:2,viral:2,pillarGap:1};
 // 의미 적합 설명이 "적합함" 한마디나 계획 문구 복사가 아닌지
 function nonTrivial(s,plan,pillar){
  if(!text(s))return false;
@@ -34,12 +34,11 @@ function nonTrivial(s,plan,pillar){
 export function labelErrors({point,grades},{needPoint=false,needGrades=false}={}){
  const errors=[], need=(ok,msg)=>{if(!ok)errors.push(msg)};
  const lines=text(point)?point.split('\n').map(x=>x.trim()).filter(Boolean):[];
- if(needPoint||point!==undefined)need(lines.length>=2&&lines.length<=7&&point.length<=1000,'레퍼런싱 포인트(point)는 줄바꿈으로 나눈 2~7줄, 1000자 이하');
+ if(needPoint||point!==undefined)need(lines.length>=1&&lines.length<=7&&point.length<=1000,'레퍼런싱 포인트(point)는 줄바꿈으로 나눈 1~7줄, 1000자 이하');
  if(needGrades||grades!==undefined&&grades!==null){
   const keys=Object.keys(ELEMENTS), ok=!!grades&&typeof grades==='object'&&Object.keys(grades).length===keys.length&&keys.every(k=>GRADES.includes(grades[k]));
   need(ok,'다섯 칸 채점(grades)은 '+keys.join('·')+' 를 모두 상·중·하로 적기');
   if(ok&&lines.length)need(keys.filter(k=>grades[k]==='상').every(k=>lines.some(t=>t.startsWith(ELEMENTS[k]+':'))),'레퍼런싱 포인트에 상인 칸마다 "칸 이름: "으로 시작하는 줄이 하나씩 있어야 함');
-  if(ok&&lines.length)need(lines.some(t=>t.startsWith('내 계정에서는:')),'레퍼런싱 포인트에 "내 계정에서는: " 줄이 있어야 함');
   if(ok&&lines.length)need(keys.some(k=>grades[k]==='상')||lines.some(t=>t.startsWith('가져올 점:')),'상이 하나도 없으면 레퍼런싱 포인트를 "가져올 점: " 줄로 시작하기');
   const line=k=>lines.find(t=>t.startsWith(ELEMENTS[k]+':'))??'';
   if(ok&&grades.line==='상'&&line('line'))need(/^멘트 후킹:\s*“[^”]+”\s*→\s*“[^”]*\[[^\]]+\][^”]*”\s*\S/.test(line('line')),'멘트 후킹 줄은 "멘트 후킹: “한글 문장” → “빈칸 템플릿” 까닭" 꼴로 적기(템플릿에는 [ ] 빈칸이 있어야 하고, 따옴표는 둥근 “ ” 를 쓴다)');
@@ -61,7 +60,7 @@ export function validateCandidate(c,config) {
  if(c.region!==undefined)need(config.discovery.searchRegions.includes(c.region),'후보의 지역(region)이 확정한 탐색 지역에 없음');
  if(f.decision!=='accept'||f.exclusionsClear!==true)errors.push('보류/탈락/제외 기준 미확인 후보 등록 금지');
  if(f.strategyRevision!==config.account.strategy.revision)errors.push('확정 방향 버전 불일치');
- for(const k of ['topic','audience','direction','adaptation'])if(!text(f[k]))errors.push(k+' 구체적 적합 근거 필요');
+ for(const k of ['topic','audience','direction'])if(!text(f[k]))errors.push(k+' 구체적 적합 근거 필요');
  if(!config.account.pillars.some(p=>p.name===f.pillar)||c.pillar!==f.pillar)errors.push('확정 콘텐츠 기둥 불일치');
 
  // 기둥별 예시와 견주기
@@ -96,13 +95,13 @@ export function validateCandidate(c,config) {
  // 점수
  const sb=c.scoreBreakdown;
  const okBreakdown=sb&&typeof sb==='object'&&Object.entries(BREAKDOWN).every(([k,max])=>Number.isInteger(sb[k])&&sb[k]>=0&&sb[k]<=max);
- need(okBreakdown,'점수 내역(channelFit 0~3, reproducible 0~2, viral 0~2, format 0~2, pillarGap 0~1) 필요');
+ need(okBreakdown,'점수 내역(channelFit 0~3, reproducible 0~2, viral 0~2, pillarGap 0~1) 필요');
  if(okBreakdown){
   need(Object.keys(BREAKDOWN).reduce((n,k)=>n+sb[k],0)===c.score,'점수 합계가 내역과 다름');
   if(q.minChannelFit!==undefined)need(sb.channelFit>=q.minChannelFit,'계정 적합도 미달: channelFit '+sb.channelFit+'점, 최저 '+q.minChannelFit+'점. 다른 점수가 높아도 등록하지 않는다');
   need(sb.viral===viral,'바이럴 점수는 조회수 기준에서 계산한 값이어야 함 (한 가지 충족 1점, 두 가지 모두 충족 2점, 조회수 미확인 0점)');
  }
- if(!Number.isFinite(c.score)||c.score<q.minScore||c.score>10)errors.push('선별 점수 미달/형식 오류');
+ if(!Number.isFinite(c.score)||c.score<minScoreOf(q)||c.score>SCORE_MAX)errors.push('선별 점수 미달/형식 오류');
  for(const k of ['opening','middle','ending','ctaDestination'])need(text(c.qc?.[k]),'영상 확인 '+k+' 관찰 필요');
  if(c.dashboardNote!==undefined)need(text(c.dashboardNote)&&c.dashboardNote.length<=300,'대시보드 메모는 300자 이하');
 

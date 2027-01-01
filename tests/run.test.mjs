@@ -148,7 +148,7 @@ test('같은 영상·같은 크리에이터 두 번 등록, 승인 밖 검색, �
   let w=makeRun(c);w.registered[1]={...w.registered[0]};fails(w,c,/주소\/영상 ID 오류 또는 중복/);
   w=makeRun(c);w.registered[1].account=w.registered[0].account;fails(w,c,/같은 크리에이터 두 번/);
   w=makeRun(c);w.search.queriesRun.push('Q9');fails(w,c,/승인 계획에 없는 검색/);
-  w=makeRun(c);w.registered[0].score=6;fails(w,c,/점수 미달/);
+  w=makeRun(c);w.registered[0].score=5;fails(w,c,/점수 미달/);
   w=makeRun(c);w.registered[0].queryId='Q9';fails(w,c,/승인 계획 연결/);
   w=makeRun(c);w.funnel.firstCut=100;fails(w,c,/수집 ≥ 1차 통과/);
 });

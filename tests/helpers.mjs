@@ -86,9 +86,9 @@ export function makeCandidate(c,source='search',over={}){
   const url=candidateUrl(platform,videoId);
   const feed=source==='feed';
   const cand={runId:'2026-11-20-run-1',platform,source,videoId,account:'example.creator',url,postedAt:T,views:240000,medianViews:40000,likes:12000,comments:800,caption:'퇴근 후 한 그릇',
-    score:8,scoreBreakdown:{channelFit:3,reproducible:2,viral:2,format:1,pillarGap:0},pillar:plan.pillar,
+    score:7,scoreBreakdown:{channelFit:3,reproducible:2,viral:2,pillarGap:0},pillar:plan.pillar,
     qc:{opening:'빈 냉장고를 연다',middle:'재료 세 가지를 볶는다',ending:'한 그릇을 식탁에 놓는다',ctaDestination:'댓글로 재료 목록 안내'},
-    fit:{strategyRevision:c.account.strategy.revision,topic:plan.topic,audience:'퇴근 후 요리할 힘이 없는 직장인',pillar:plan.pillar,direction:'재료 적은 집밥 방향과 같다',exclusionsClear:true,adaptation:'내 계정의 냉장고 털이 편으로 바꾼다',decision:'accept',queryId:plan.id,planSHA256:c.discovery.planSHA256,
+    fit:{strategyRevision:c.account.strategy.revision,topic:plan.topic,audience:'퇴근 후 요리할 힘이 없는 직장인',pillar:plan.pillar,direction:'재료 적은 집밥 방향과 같다',exclusionsClear:true,decision:'accept',queryId:plan.id,planSHA256:c.discovery.planSHA256,
       closestExample:{url:c.discovery.pillarGuides?.find(g=>g.pillar===plan.pillar)?.examples[0]?.url??'',sameReason:'재료 세 가지라 보는 사람이 오늘 저녁에 그대로 만들어 볼 수 있다'}},
     evidence:{sourceUrl:url,observations:feed?[
       {id:'o1',section:'opening',locator:'0:00-0:03',text:'빈 냉장고를 열고 한숨을 쉰다'},
@@ -121,7 +121,7 @@ export function makeCycle(c,n,over={}){
 // 회차 진행 파일. feed·search = 등록 수, cycles = 돈 바퀴 수.
 export function makeRun(c,{feed=7,search=3,status='complete',cycles=1,stop='feed-share-met'}={}){
   const dedicated=c.research.dedicatedAccount===true;
-  const item=(i,source)=>{const id=c.platform==='tiktok'?'73000000000000001'+String(i).padStart(2,'0'):'RUNSAMPLE'+String(i).padStart(2,'0');return {cardNo:'R-'+String(i+1).padStart(3,'0'),videoId:id,account:'creator'+i,url:c.platform==='tiktok'?`https://www.tiktok.com/@creator${i}/video/${id}`:`https://www.instagram.com/reel/${id}/`,source,queryId:'Q1',pillar:'집밥',score:8,ratio:6.2,reason:'재료 세 가지 구성을 그대로 빌릴 수 있다',analyzed:true,verified:true,analyzeAttempts:1}};
+  const item=(i,source)=>{const id=c.platform==='tiktok'?'73000000000000001'+String(i).padStart(2,'0'):'RUNSAMPLE'+String(i).padStart(2,'0');return {cardNo:'R-'+String(i+1).padStart(3,'0'),videoId:id,account:'creator'+i,url:c.platform==='tiktok'?`https://www.tiktok.com/@creator${i}/video/${id}`:`https://www.instagram.com/reel/${id}/`,source,queryId:'Q1',pillar:'집밥',score:7,ratio:6.2,reason:'재료 세 가지 구성을 그대로 빌릴 수 있다',analyzed:true,verified:true,analyzeAttempts:1}};
   const registered=[...Array.from({length:feed},(_,i)=>item(i,'feed')),...Array.from({length:search},(_,i)=>item(feed+i,'search'))];
   return {runId:'2026-11-20-run-1',date:'2026-11-20',platform:c.platform,status,startedAt:T,updatedAt:T,resumedCount:0,stage:'report',
     accountCheck:{expected:c.research.accountId,observed:c.research.accountId,ok:true},

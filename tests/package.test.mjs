@@ -18,7 +18,7 @@ test('배포 원본 점검(--distribution): 목록 밖 파일이 없다',()=>{
 });
 test('VERSION · CHANGELOG · package.json 의 판이 같다',async()=>{
   const v=(await read('VERSION')).trim();
-  assert.equal(v,'6.11.0');
+  assert.equal(v,'6.12.0');
   assert.ok((await read('CHANGELOG.md')).includes('## '+v));
   const pkg=await readJSON('package.json');
   assert.equal(pkg.version,v);assert.equal(pkg.scripts.test,'node --test tests/*.test.mjs');
@@ -88,7 +88,7 @@ test('6.1.0 규칙이 문서에 들어 있고 옛 숫자가 남아 있지 않다
 test('6.2.0: 대시보드마다 다른 것(cardLabels)과 소식 남기기가 문서에 들어 있다',async()=>{
   const has=async(rel,list)=>{const text=await read(rel);for(const must of list)assert.ok(text.includes(must),rel+' 에 '+must)};
   await has('prompts/RESEARCH_ROUTINE.md',['dashboard.cardLabels','kit.modules.pillars','견본일 수 있다','대시보드에 소식을 남긴다','옛 권장값','"country"','"labeled"']);
- await has('prompts/RESEARCH_ROUTINE.md',['가져다 쓸 만한가','`structure` 대본 구조','taught=1','내 계정에서는','ref_deleted']);
+ await has('prompts/RESEARCH_ROUTINE.md',['가져다 쓸 만한가','`structure` 대본 구조','taught=1','ref_deleted']);
  await has('docs/대시보드_연결_통합판.md',['"grades"','taught=1','ref_deleted','0.30.0']);
   await has('docs/대시보드_연결_통합판.md',['kit.modules','cardLabels','"action": "report"','"source": "레퍼런스 리서처"','"staleAfterHours": 50','"resolve": ["run"]','404 면 인박스가 꺼진 것','설정에 없는 콘텐츠 기둥이에요','"action": "label"','0.25.0']);
   await has('설치.md',['dashboard.cardLabels','["point"]','discovery.seedHandles','docs/실전도구.md','0 이면 한 개도 담지 않는다']);

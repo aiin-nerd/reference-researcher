@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateConfig,TRAINING_ACTIONS,feedQuota,searchAllowance,cardLabels,isStandardKit,ELEMENTS,GRADES} from './validate-config.mjs';
+import {validateConfig,TRAINING_ACTIONS,feedQuota,searchAllowance,cardLabels,isStandardKit,ELEMENTS,GRADES,SCORE_MAX,minScoreOf} from './validate-config.mjs';
 import {validateCandidate} from './validate-candidate.mjs';
 import {text,iso} from './validate-evidence.mjs';
 import {parsePostUrl,isMain} from './platform.mjs';
@@ -143,7 +143,7 @@ export function validateRun(w,config,{final=false,candidates}={}){
   need(text(x.account)&&!creators.has(lower(x.account)),'같은 회차에 같은 크리에이터 두 번 등록 금지');creators.add(lower(x.account));
   need(['feed','search'].includes(x.source)&&planQueries.includes(x.queryId),'등록 항목의 발견 경로/승인 계획 연결 필요');
   need(config.account.pillars.some(pl=>pl.name===x.pillar),'등록 항목의 기둥이 확정 기둥이 아님');
-  need(Number.isFinite(x.score)&&x.score>=q.minScore&&x.score<=10,'등록 항목 점수 미달/형식 오류');
+  need(Number.isFinite(x.score)&&x.score>=minScoreOf(q)&&x.score<=SCORE_MAX,'등록 항목 점수 미달/형식 오류');
   need(x.ratio===null||Number.isFinite(x.ratio)&&x.ratio>=0,'등록 항목 배율(조회수÷중앙값, 못 쟀으면 null)');
   need(text(x.reason),'등록 항목 한 줄 이유 필요');
   need(typeof x.analyzed==='boolean'&&typeof x.verified==='boolean','등록 항목의 분석/재조회 확인 여부 필요');

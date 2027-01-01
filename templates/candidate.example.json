@@ -16,17 +16,16 @@
   "likes": 5000,
   "comments": 800,
   "caption": "원본 영상의 실제 캡션을 보고 적는다",
-  "score": 8,
+  "score": 6,
   "scoreBreakdown": {
     "channelFit": 3,
     "reproducible": 2,
     "viral": 1,
-    "format": 2,
     "pillarGap": 0
   },
   "pillar": "설정에 있는 콘텐츠 기둥 이름",
   "grades": { "visual": "중", "line": "상", "format": "하", "structure": "하", "topic": "중" },
-  "point": "멘트 후킹: “자연스러운 한글 문장” → “[바꿔 끼울 소재]를 비운 템플릿” 왜 다음이 궁금한지 한 문장\n내 계정에서는: 해 볼 소재와 첫 장면 한 줄\n살릴 점: 찍을 때 살릴 점 한 줄",
+  "point": "멘트 후킹: “자연스러운 한글 문장” → “[바꿔 끼울 소재]를 비운 템플릿” 왜 다음이 궁금한지 한 문장\n살릴 점: 찍을 때 살릴 점 한 줄",
   "qc": {
     "opening": "첫 장면/첫 말 — 실제로 본 것",
     "middle": "중간 전개 — 실제로 본 것",
@@ -35,7 +34,7 @@
     "ctaDestination": "마지막 행동 유도가 어디로 이어지는지 (댓글 무료 자료, 유료 상품, 프로필 링크 등)"
   },
   "recommendation": "내 계정에 맞는 이유와 실제로 잰 배율 한 줄",
-  "dashboardNote": "피드 · Q1 · 기둥 이름 · 8점 · 4.8배 · 첫 3초 질문 훅을 내 주제로 바꿔 쓰기",
+  "dashboardNote": "피드 · Q1 · 기둥 이름 · 6점 · 4.8배 · 터진 근거 한 줄",
   "fit": {
     "strategyRevision": "",
     "topic": "연결한 검색 계획 줄의 topic 과 같은 값",
@@ -43,7 +42,6 @@
     "pillar": "설정에 있는 콘텐츠 기둥 이름",
     "direction": "확정한 앞으로의 방향을 어떻게 강화하는지",
     "exclusionsClear": false,
-    "adaptation": "내 계정에서 구체적으로 어떻게 바꿔 쓸지",
     "closestExample": {
       "url": "같은 기둥 예시 가운데 가장 닮은 영상 주소",
       "sameReason": "사람들이 두 영상을 보는 이유가 왜 같은지"
