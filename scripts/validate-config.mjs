@@ -12,7 +12,9 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // 키트 공통 기준 — 설치 때 바꾸지 않는다. 바꾸려면 키트 판을 올린다.
 export const STANDARD=Object.freeze({minViews:200000,minVsMedian:5,viewsRule:'either',maxPerRunCap:15,maxMinutesCap:360,feedExtendFactor:1.5,maxCyclesCap:3,maxPaidCap:40,maxAnalyzeAttemptsCap:3});
 export const CARD_LABELS=['pillar','point','grades'];
-export const cardLabels=c=>Array.isArray(c?.dashboard?.cardLabels)?c.dashboard.cardLabels:['pillar','point'];
+// 6.3~6.4 에서 쓰던 factors 는 없어졌다. 남아 있어도 회차를 막지 않고 무시한다(scripts/sync-dashboard.mjs 가 grades 로 바꾼다)
+export const cardLabels=c=>Array.isArray(c?.dashboard?.cardLabels)?c.dashboard.cardLabels.filter(x=>x!=='factors'):['pillar','point'];
+export const isStandardKit=c=>c?.dashboard?.preset==='standard-kit'||/\/api\/ref-add\b/.test(c?.dashboard?.registration?.target??'');
 // 다섯 칸 채점. 대시보드 레퍼런싱 요소의 칸 이름과 같다
 export const ELEMENTS=Object.freeze({visual:'시각 후킹',line:'멘트 후킹',format:'형식',structure:'대본 구조',topic:'주제'});
 export const GRADES=['상','중','하'];
@@ -174,8 +176,7 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
  need(['unverified','verified-existing'].includes(b.kind),'대시보드 연결 유형');
  need(['','standard-kit'].includes(b.preset),'dashboard.preset 은 빈 값 또는 standard-kit');
  // 대시보드가 카드에 저장하는 것: 콘텐츠 기둥(pillar), 레퍼런싱 포인트(point), 다섯 칸 채점(grades, 0.30.0 부터). 칸이 없으면 기둥과 포인트를 저장하는 것으로 본다
- if(Array.isArray(b.cardLabels)&&b.cardLabels.includes('factors'))need(false,'dashboard.cardLabels 의 factors 는 6.5.0 에서 없어짐: 대시보드를 0.30.0 으로 올린 뒤 grades 로 바꾸기');
- else if(b.cardLabels!==undefined)need(Array.isArray(b.cardLabels)&&new Set(b.cardLabels).size===b.cardLabels.length&&b.cardLabels.every(x=>CARD_LABELS.includes(x)),'dashboard.cardLabels 는 대시보드가 카드에 저장하는 것만(pillar, point, grades)');
+ if(b.cardLabels!==undefined)need(Array.isArray(b.cardLabels)&&new Set(b.cardLabels).size===b.cardLabels.length&&cardLabels(c).every(x=>CARD_LABELS.includes(x)),'dashboard.cardLabels 는 대시보드가 카드에 저장하는 것만(pillar, point, grades)');
  need(typeof b.ownerConfirmed==='boolean'&&typeof b.loginConfirmed==='boolean'&&typeof b.writeAdapterConfirmed==='boolean','대시보드 확인 표시 형식');
  filled(b.url,safeURL,'대시보드 주소 필요/인증정보 포함 금지');
  if(!allowIncomplete) {
@@ -223,6 +224,11 @@ need(integer(f.maxCycles,1,STANDARD.maxCyclesCap),'피드 바퀴 수(maxCycles)�
 // 오류는 아니지만 알려야 하는 것
 export function configWarnings(c){
  const w=[];
+ // 대시보드는 새 판인데 설정이 옛 값이면 기둥·채점이 조용히 빠진다
+ if(isStandardKit(c)){
+  const fields=(c.dashboard.registration?.requiredFields??[]).map(x=>x?.field), labels=cardLabels(c);
+  if(!labels.includes('grades')||c.dashboard.cardLabels?.includes?.('factors')||labels.some(k=>!fields.includes(k)))w.push('카드에 저장하는 것이 대시보드와 안 맞을 수 있음 — 지금 저장: '+(labels.join('·')||'없음')+'. 로그인된 대시보드에서 확인해 node scripts/sync-dashboard.mjs 를 돌린다(docs/대시보드_연결_통합판.md 6절 3번)');
+ }
  // 6.2.0 전의 설정: 지금 지시문(피드 한 바퀴 뒤 모자란 기둥부터 검색)과 회차 검사(피드 몫)가 서로 어긋난다
  if(Array.isArray(c?.account?.pillars)&&c.account.pillars.some(x=>str(x?.name))&&c.selection?.perPillarMin===undefined)w.push('옛 권장값 — 기둥마다 최소 개수(selection.perPillarMin)가 없음. node scripts/apply-preset.mjs 로 지금 권장값을 넣고 다시 검사한다');
  if(c?.discovery&&c.discovery.pillarGuides===undefined)w.push('기둥별 예시 없음 — 사용자에게 기둥마다 예시 영상 3~5개를 요청한다(설치.md 3단계). 받기 전에는 한 줄 설명만으로 찾는다');

@@ -17,7 +17,10 @@ test('설치 전 폴더는 실패, 설치한 폴더는 자리를 적고 사이 �
   const p=pc();assert.equal(p.run().ok,false);
   fs.copyFileSync(path.join(p.kit,'config/account.example.json'),path.join(p.kit,'config/account.json'));
   const r=p.run('--from','6.3.0');assert.equal(r.ok,true,r.error);
-  assert.match(r.todo[0],/6\.4\.0, 6\.5\.0 판의 "올리는 법"/);assert.match(r.todo[1],/설정 검사.*통과하지 못했다/);
+  assert.match(r.todo[0],/6\.4\.0, 6\.5\.0 판의 "올리는 법"/);assert.ok(r.todo.some(t=>/설정 검사.*통과하지 못했다/.test(t)));
+  assert.ok(p.run().todo[0].includes('--from'),'전 판을 모르면 그렇다고 말한다');
+  const f=path.join(p.kit,'config/account.json'),c=JSON.parse(fs.readFileSync(f,'utf8'));c.dashboard.preset='standard-kit';fs.writeFileSync(f,JSON.stringify(c));
+  const kit=p.run('--from','6.9.1').todo;assert.ok(kit.some(t=>t.includes('sync-dashboard.mjs')&&/\d+\.\d+\.\d+ 이상/.test(t)));assert.ok(kit.some(t=>t.includes('fill-cards.mjs')));
   assert.ok(!p.run('--from','6.6.0').todo.some(t=>t.includes('올리는 법')));
   assert.ok(fs.existsSync(path.join(p.home,'.config/second-brain-tools/reference-researcher.json')));
   fs.rmSync(path.join(p.kit,'prompts/RESEARCH_ROUTINE.md'));assert.match(p.run().error,/파일 점검 실패/);

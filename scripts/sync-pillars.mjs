@@ -18,7 +18,8 @@ const text=x=>typeof x==='string'&&x.trim().length>0;
 export const MIN_QUERIES=4;
 // 기둥의 이름과 한 줄 설명은 대시보드가 원본이다. 검색 계획의 설명 칸은 모두 그 설명을 그대로 쓴다. 예시로 읽은 기준은 discovery.pillarGuides 에 따로 있다.
 const meaning=desc=>({topic:desc,audienceProblem:desc,direction:desc,positiveExample:desc,negativeExample:'이 설명에 맞지 않는 영상'});
-const same=(p,desc)=>Object.entries(meaning(desc)).every(([k,v])=>p[k]===v);
+// 나쁜 예시(negativeExample)는 사용자가 적은 것일 수 있어 견주지도 덮지도 않는다
+const same=(p,desc)=>Object.entries(meaning(desc)).every(([k,v])=>k==='negativeExample'||p[k]===v);
 
 const canSync=c=>{if(!cardLabels(c).includes('pillar'))throw Error('콘텐츠 기둥을 쓰지 않는 대시보드라 맞추지 않음 — 기둥을 켰으면 dashboard.cardLabels 에 pillar 를 먼저 적는다')};
 
@@ -65,7 +66,7 @@ export function syncPillars(config,input,{now=new Date().toISOString()}={}){
   }
  }
  // 설명이 바뀌면 그 기둥의 모든 줄이 함께 바뀐다
- plans.forEach((p,i)=>{const t=descOf(p.pillar);if(text(t)&&!same(p,t))plans[i]={...p,...meaning(t)}});
+ plans.forEach((p,i)=>{const t=descOf(p.pillar);if(text(t)&&!same(p,t))plans[i]={...p,...meaning(t),...(text(p.negativeExample)?{negativeExample:p.negativeExample}:{})}});
  const each=Math.floor(100/names.length);
  c.account.pillars=names.map((n,i)=>({name:n,targetPercent:i===0?100-each*(names.length-1):each}));
  c.account.topics=[...new Set(plans.map(p=>p.topic))];

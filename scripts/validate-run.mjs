@@ -146,7 +146,7 @@ export function validateRun(w,config,{final=false}={}){
   if(x.analyzed)need(x.analyzeAttempts>=1,'분석이 끝났으면 분석 시도 횟수는 1 이상');
   if(q.perPillarMin!==undefined){
    need(x.country==='unknown'||/^[A-Z]{2}$/.test(x.country??''),'등록 항목의 크리에이터 나라(country) 필요');
-   if(x.verified&&labels.length)need(x.labeled===true,'카드에 '+labels.map(k=>({pillar:'콘텐츠 기둥',point:'레퍼런싱 포인트'})[k]).join('·')+' 저장을 재조회로 확인(labeled) 필요');
+   if(x.verified&&labels.length)need(x.labeled===true,'카드에 '+labels.map(k=>({pillar:'콘텐츠 기둥',point:'레퍼런싱 포인트',grades:'다섯 칸 채점'})[k]).join('·')+' 저장을 재조회로 확인(labeled) 필요');
   }
   if(x.verified)need(x.analyzed===true&&text(x.cardNo),'재조회 확인 완료는 분석 완료와 카드 번호가 있어야 함');
  }
@@ -199,7 +199,7 @@ export function validateRun(w,config,{final=false}={}){
   }
   if(reg.length>0)need(text(w.lookFirst)&&reg.some(x=>x.cardNo===w.lookFirst||x.videoId===w.lookFirst),'먼저 볼 1개(등록 목록의 카드 번호 또는 영상 ID) 필요');
   if(w.status==='complete'){
-   need(ac.ok===true&&reg.length>0&&reg.every(x=>x.analyzed&&x.verified),'정상 완료는 등록한 모든 레퍼런스가 분석·재조회 확인까지 끝나야 함');
+   need(ac.ok===true&&(reg.length>0||q.perPillarMin!==undefined)&&reg.every(x=>x.analyzed&&x.verified),'정상 완료는 등록한 모든 레퍼런스가 분석·재조회 확인까지 끝나야 함');
    need(failures.length===0||failures.every(x=>x&&x.blocking!==true),'회차를 멈춘 실패가 있으면 정상 완료가 아님');
   }
   if(w.status==='blocked')need(failures.length>0&&nextActions.length>0,'차단은 막힌 이유와 다음 행동 필요');

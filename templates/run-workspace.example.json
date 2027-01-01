@@ -64,6 +64,10 @@
   "seenVideoIds": [],
   "candidates": [],
   "registered": [],
+  "filled": {
+    "done": 0,
+    "left": 0
+  },
   "mix": {
     "feed": 0,
     "search": 0
