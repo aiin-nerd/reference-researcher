@@ -16,7 +16,8 @@ test('이미 있거나 뺀 것, 내 영상은 후보에 안 나오고 한 번 �
 test('기둥·요소·포인트가 빠지면 잡는다',()=>{const R=ro();same(R.missing(full),[]);
  assert.equal(R.missing({...full,pillar:'없는 기둥'}).length,1);assert.equal(R.missing({...full,grades:{...full.grades,topic:undefined}}).length,1);assert.ok(R.missing({...full,point:'멘트 후킹: 가'}).some(x=>x.includes('주제')));assert.ok(R.missing({...full,point:''}).length);assert.ok(R.missing({...full,grades:null}).length);
  R.pillarsOn=false;same(R.missing({...full,pillar:null}),[])});
-test('빠진 칸이 있으면 대시보드에 보내지 않는다',async()=>{const R=ro();R.get=R.post=()=>{throw Error('보내면 안 됨')};const r=await R.add({...full,code:'x',note:'가'.repeat(301)});assert.equal(r.ok,false);assert.equal(r.fix.length,1)});
+test('빠진 칸이 있으면 대시보드에 보내지 않는다',async()=>{const R=ro();R.get=R.post=()=>{throw Error('보내면 안 됨')};const r=await R.add({...full,code:'x',note:'가'.repeat(301)});assert.equal(r.ok,false);assert.equal(r.fix.length,1);
+ const s=await R.add({...full,code:'x',note:'가',point:full.point+'\n내 계정에서는: 다'});assert.equal(s.ok,false);assert.match(s.fix.join(),/쓰지 않는 줄/);same(R.missing({...full,point:full.point+'\n내 계정에서는: 다'}),[])});
 test('담은 카드 검사는 빠진 카드만 돌려준다',async()=>{const R=ro(), card={...full,status:'analyzed',analysis:{주제:'가'},origin:'keyword'};
  const db={a:card,b:{...card,pillar:null},c:{...card,status:'collected',analysis:null}};R.get=async p=>db[p.split('=')[1]]??null;
  same((await R.check(['a','b','c','d'])).map(x=>x.code),['b','c','d'])});

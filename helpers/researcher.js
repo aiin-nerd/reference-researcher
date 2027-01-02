@@ -146,7 +146,7 @@ RO.grid = async (t, h, code, max = 15) => {
   const m = new Map(); let last = -1, same = 0, older = false;
   for (let i = 0; i <= max; i++) {
     for (const r of await t.evaluate((pin) => [...document.querySelectorAll('a[href*="/reel/"]')].map((a) => [(a.getAttribute('href').match(/\/reel\/([\w-]+)/) || [])[1], a.innerText.trim().split('\n').pop(), !!a.querySelector(pin)]), RO.PIN)) if (r[0] && (!m.has(r[0]) || (m.get(r[0]).v == null && RO.num(r[1]) != null))) m.set(r[0], { v: RO.num(r[1]), pin: r[2] });
-    const np = [...m].filter(([, x]) => !x.pin); older = !!code && np.some(([c]) => RO.ID(c) < RO.ID(code));
+    const np = [...m].filter(([, x]) => !x.pin); older = !!code && np.filter(([c]) => RO.ID(c) < RO.ID(code)).length >= 8;   // 올린 순서는 만든 날짜와 조금씩 어긋나므로 더 오래된 것이 8개 나와야 지나친 것으로 본다
     if (np.length >= 12 && (!code || m.has(code) || older)) break;
     if (m.size === last) { if (++same > 2) break; } else same = 0; last = m.size;
     await t.evaluate(() => scrollTo(0, document.body.scrollHeight)); await sleep(1500);
@@ -164,7 +164,7 @@ RO.grids = async (items, { ms = 100000, n = 3, max = 15 } = {}) => {
 RO.others = (h) => (RO.S.grids[h]?.all || []).filter(([c, v]) => v >= RO.N.minViews && v >= RO.S.grids[h].med && RO.open(c, { h })).map(([c, v]) => c + ' ' + v + ' ' + (v / RO.S.grids[h].med).toFixed(1) + '배').join('\n');
 
 // ── 영상 확인 ── 숫자와 캡션을 읽고, 처음부터 끝까지 고른 장면 12개(또는 준 시각)를 한 장으로 보여 준다
-RO.watch = async (code, { at = null, cols = 6, w = 250, show = true } = {}) => {
+RO.watch = async (code, { at = null, cols = 6, w = 250, crop = null, show = true } = {}) => {
   const [t] = await RO.ig(1); RO.src.set(t, { q: '영상:' + code });
   await t.goto('https://www.instagram.com/reels/' + code + '/', { waitUntil: 'domcontentloaded' }); await sleep(3500);
   const c = await t.evaluate((like) => {
@@ -174,13 +174,13 @@ RO.watch = async (code, { at = null, cols = 6, w = 250, show = true } = {}) => {
       return { l: b.innerText.trim().split('\n')[0], c: near('svg[aria-label="댓글"],svg[aria-label="댓글 달기"],svg[aria-label="Comment"]'), h: [...box.querySelectorAll('a[href$="/reels/"]')].map((a) => a.getAttribute('href').split('/')[1])[0] || box.innerText.split('\n')[0], text: box.innerText.slice(0, 1500) };
     } return null;
   }, RO.LIKE);
-  const f = await t.evaluate(async ({ at, cols, w }) => {
+  const f = await t.evaluate(async ({ at, cols, w, crop }) => {
     const v = [...document.querySelectorAll('video')].find((x) => { const r = x.getBoundingClientRect(); return r.top < innerHeight / 2 && r.bottom > innerHeight / 2 && r.height > 100; }); if (!v) return { err: '영상 없음' };
     for (let i = 0; i < 40 && v.readyState < 1; i++) await new Promise((r) => setTimeout(r, 200)); v.muted = true; v.pause(); const d = v.duration; if (!d) return { err: '영상이 안 열림' };
-    const ts = at || [...Array(12).keys()].map((i) => (i ? Math.min(d - 0.3, (d * i) / 11) : 0.4)), h = Math.round((w * v.videoHeight) / v.videoWidth), k = document.createElement('canvas'); k.width = w * Math.min(cols, ts.length); k.height = h * Math.ceil(ts.length / cols); const x = k.getContext('2d');
-    for (let i = 0; i < ts.length; i++) { await new Promise((r) => { const o = setTimeout(r, 4000); v.addEventListener('seeked', () => { clearTimeout(o); setTimeout(r, 180); }, { once: true }); v.currentTime = Math.min(ts[i], d - 0.1); }); const X = (i % cols) * w, Y = Math.floor(i / cols) * h; x.drawImage(v, X, Y, w, h); x.fillStyle = '#000'; x.fillRect(X, Y, 46, 16); x.fillStyle = '#ff0'; x.font = '12px sans-serif'; x.fillText(ts[i].toFixed(1) + 's', X + 3, Y + 12); }
+    const ts = at || [...Array(12).keys()].map((i) => (i ? Math.min(d - 0.3, (d * i) / 11) : 0.4)), [y0, y1] = crop || [0, 1], sy = v.videoHeight * y0, sh = v.videoHeight * (y1 - y0), h = Math.round((w * sh) / v.videoWidth), k = document.createElement('canvas'); k.width = w * Math.min(cols, ts.length); k.height = h * Math.ceil(ts.length / cols); const x = k.getContext('2d');
+    for (let i = 0; i < ts.length; i++) { await new Promise((r) => { const o = setTimeout(r, 4000); v.addEventListener('seeked', () => { clearTimeout(o); setTimeout(r, 180); }, { once: true }); v.currentTime = Math.min(ts[i], d - 0.1); }); const X = (i % cols) * w, Y = Math.floor(i / cols) * h; x.drawImage(v, 0, sy, v.videoWidth, sh, X, Y, w, h); x.fillStyle = '#000'; x.fillRect(X, Y, 46, 16); x.fillStyle = '#ff0'; x.font = '12px sans-serif'; x.fillText(ts[i].toFixed(1) + 's', X + 3, Y + 12); }
     return { d, img: k.toDataURL('image/jpeg', 0.72) };
-  }, { at, cols, w });
+  }, { at, cols, w, crop });
   const r = { code, h: c?.h || null, l: RO.num(c?.l), c: RO.num(c?.c), sec: f.d ? Math.round(f.d) : null, same: t.url().includes(code), err: f.err || null };
   RO.S.watched[code] = { h: r.h, l: r.l, c: r.c, sec: r.sec }; await RO.save();
   if (show) { console.log(JSON.stringify(r) + '\n' + (c?.text || '').replace(/\s*\n+\s*/g, ' / ')); if (f.img) display(f.img); }
@@ -202,7 +202,7 @@ RO.missing = (x) => [
   ...(String(x.point || '').trim() ? [] : ['point: 비었음']),
   ...[['visual', '시각 후킹:'], ['line', '멘트 후킹:'], ['format', '형식:'], ['structure', '대본 구조:'], ['topic', '주제:']].filter(([k, s]) => x.grades?.[k] === '상' && !String(x.point || '').split('\n').some((l) => l.trim().startsWith(s))).map(([, s]) => 'point: 상인 칸의 "' + s + '" 줄이 없음')];
 RO.add = async (x) => {
-  const no = [...RO.missing(x), ...(String(x.note || '').trim() && x.note.length <= 300 ? [] : ['note: 1~300자 (지금 ' + (x.note || '').length + ')'])]; if (no.length) return { ok: false, fix: no };
+  const no = [...RO.missing(x), ...String(x.point || '').split('\n').filter((l) => l.trim() && !/^(시각 후킹|멘트 후킹|형식|대본 구조|주제|가져올 점):/.test(l.trim())).map((l) => 'point: 쓰지 않는 줄 "' + l.trim().slice(0, 12) + '"'), ...(String(x.note || '').trim() && x.note.length <= 300 ? [] : ['note: 1~300자 (지금 ' + (x.note || '').length + ')'])]; if (no.length) return { ok: false, fix: no };
   const had = await RO.get('/api/discoveries?sc=' + x.code); if (had) return { ok: false, existed: true };
   const r = await RO.post({ action: 'add', url: 'https://www.instagram.com/reel/' + x.code + '/', kinds: [], origin: 'keyword', note: x.note, ...(RO.pillarsOn ? { pillar: x.pillar } : {}), point: x.point, grades: x.grades, run: RO.run });
   if (r.body?.code === 'sc_blocked') RO.M.blocked[x.code] = RO.day();

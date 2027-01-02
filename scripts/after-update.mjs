@@ -37,7 +37,7 @@ try{
  const v=validateConfig(c); v.errors.forEach(x=>todo.push('설정을 고친다: '+x)); v.warnings.forEach(x=>todo.push(x));
  const need=(()=>{try{return readJson(at('새소식.json')).versions[0].dashboard}catch{return null}})();
  if(need)todo.push('로그인된 대시보드 탭에서 GET /api/state 의 kit.version 이 '+need+' 이상인지 본다. 낮으면 사용자에게 대시보드를 먼저 업데이트해 달라고 한다.');
- if(moved||(from&&!newer(from,'6.99.99')))todo.push('예약 지시문과 모델을 templates/aside-routine.md 대로 바꾼다. 예약은 새로 만들지 않고 일정은 그대로 둔다. 모델은 고를 수 있는 가장 새 Claude Opus 다. 바꾼 뒤 다시 조회해 확인한다. 고칠 수 없으면 사용자에게 예약 화면에서 바꿔 달라고 하고 넣을 글과 모델 이름을 준다.','docs/오류와_복구.md 의 "예전 카드 빈칸 채우기"를 left 가 0이 될 때까지 한다.');
+ if(moved||(from&&!newer(from,'6.99.99')))todo.push('예약 지시문과 모델을 templates/aside-routine.md 대로 바꾼다. 예약은 새로 만들지 않고 일정은 그대로 둔다. 모델은 고를 수 있는 가장 새 Claude Opus 다. 바꾼 뒤 다시 조회해 확인한다. 고칠 수 없으면 사용자에게 예약 화면에서 바꿔 달라고 하고 넣을 글과 모델 이름을 준다.','설치.md 6절 3번대로 Aside 의 자동 메모리를 끄자고 권한다. 이미 꺼져 있으면 넘어간다.','docs/오류와_복구.md 의 "예전 카드 빈칸 채우기"를 left 가 0이 될 때까지 한다.');
  if(/^\d+\.\d+\.\d+$/.test(from)){const steps=read(at('CHANGELOG.md')).split(/^## /m).slice(1).filter(s=>newer(s.split(/\s/)[0],from)&&newer(s.split(/\s/)[0],'7.0.0')&&s.includes('올리는 법')).map(s=>s.split(/\s/)[0]).reverse();if(steps.length)todo.push('CHANGELOG.md 에서 '+steps.join(', ')+' 의 "올리는 법"을 이 순서대로 한다.')}
  // Aside 에 넣어 둔 스킬: 이 폴더를 가리키는 것만 새 것으로 바꾼다
  const base=path.join(home,'.aside','u');let users=[];try{users=fs.readdirSync(base)}catch{}
