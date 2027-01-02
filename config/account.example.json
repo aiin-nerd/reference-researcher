@@ -1,208 +1,36 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "installationMarker": "reference-research/v1",
-  "platform": "",
+  "platform": "instagram",
   "account": {
-    "targetHandle": "",
-    "channelBrief": "",
-    "audience": "",
-    "topics": [],
-    "language": "ko",
-    "pillars": [
-      {
-        "name": "",
-        "targetPercent": 0
-      }
-    ],
-    "avoid": [],
-    "profileConfirmed": false,
-    "strategy": {
-      "goal": "",
-      "desiredDirection": "",
-      "keep": [],
-      "change": [],
-      "doNotPursue": [],
-      "successSignals": [],
-      "confirmedAt": "",
-      "revision": ""
-    },
-    "accountAnalysis": {
-      "status": "pending",
-      "accountHandle": "",
-      "profileUrl": "",
-      "checkedAt": "",
-      "reportPath": "analysis/account-profile.md",
-      "observedPostUrls": [],
-      "sampleSize": 0,
-      "limitations": [],
-      "observationsPath": "analysis/account-observations.json",
-      "reportSHA256": "",
-      "observationsSHA256": "",
-      "limitedConfirmedAt": ""
-    }
+    "handle": "",
+    "about": ""
   },
   "research": {
-    "dedicatedAccount": false,
-    "accountId": "",
-    "confirmedAt": "",
-    "trainingActions": [],
-    "reinforceAfterRegistration": false,
-    "viewOnly": {
-      "declined": false,
-      "declinedAt": "",
-      "ratioWarningShown": false
-    },
-    "requests": {
-      "parallel": false,
-      "minSpacingSeconds": 1,
-      "maxSpacingSeconds": 2
-    },
-    "measured": {
-      "loginCheck": "",
-      "videoDetail": "",
-      "subtitles": "",
-      "profileGrid": "",
-      "notInterested": "",
-      "measuredAt": ""
-    }
-  },
-  "discovery": {
-    "mode": "feed-then-approved-search",
-    "feedEnabled": true,
-    "searchEnabled": true,
-    "searchRegions": [],
-    "seedHandles": [],
-    "searchKeywords": [],
-    "sourceHandlesToExclude": [],
-    "recentDaysPreferred": 90,
-    "feedPolicy": {
-      "feedSharePercent": 70,
-      "searchSharePercent": 30,
-      "fitSampleSize": 30,
-      "fitThresholdPercent": 50,
-      "fitMinFirstCutCandidates": 1,
-      "trainingMinutes": 20,
-      "skipWithinSeconds": 2,
-      "openMinLikes": 3000,
-      "sampleTargetMin": 150,
-      "sampleTargetMax": 200,
-      "feedMinutes": 50,
-      "feedMinutesMax": 75,
-      "maxCycles": 2
-    },
-    "pillarGuides": [],
-    "searchPlan": [],
-    "planConfirmedAt": "",
-    "planSHA256": ""
-  },
-  "selection": {
-    "firstCutMinLikes": 3000,
-    "firstCutMinComments": 500,
-    "minViews": 200000,
-    "minVsMedian": 5,
-    "viewsRule": "either",
-    "missingViewsMinLikes": 5000,
-    "minScore": 6,
-    "scoreMax": 8,
-    "goalMin": 10,
-    "maxPerRun": 15,
-    "searchRegistrationMax": 15,
-    "onePerCreatorPerRun": true,
-    "verifyFullVideoAndFinalCTA": true,
-    "exclusionRules": [],
-    "confirmedAt": ""
+    "account": ""
   },
   "dashboard": {
-    "kind": "unverified",
-    "preset": "",
-    "cardLabels": ["pillar", "point", "grades"],
-    "url": "",
-    "destinationMenu": "",
-    "destinationArea": "",
-    "ownerConfirmed": false,
-    "loginConfirmed": false,
-    "fieldMap": {
-      "cardId": "",
-      "sourceUrl": "",
-      "sourceHandle": "",
-      "analysisResult": "",
-      "discoveryPath": "",
-      "status": ""
-    },
-    "duplicateCheck": {
-      "method": "unverified",
-      "lookup": "",
-      "keyField": "",
-      "scopeConfirmed": false
-    },
-    "registration": {
-      "method": "unverified",
-      "target": "",
-      "requiredFields": [],
-      "mappingConfirmed": false
-    },
-    "analysis": {
-      "method": "unverified",
-      "target": ""
-    },
-    "verification": {
-      "method": "unverified",
-      "target": "",
-      "duplicateExpected": 1
-    },
-    "writeAdapterConfirmed": false,
-    "checkedAt": "",
-    "firstRun": {
-      "sourceUrl": "",
-      "cardId": "",
-      "checkedAt": "",
-      "registeredByThisInstall": false,
-      "analysisConfirmed": false,
-      "uniqueCount": 0
-    }
+    "url": ""
   },
+  "goalPerPillar": 2,
+  "languages": [
+    "한국어",
+    "영어",
+    "스페인어",
+    "포르투갈어"
+  ],
+  "seedHandles": [],
+  "excludeHandles": [],
+  "exclude": null,
+  "excludeMore": [],
+  "pillars": [],
   "schedule": {
     "time": "",
-    "timeZone": "Asia/Seoul",
-    "enabledAfterTest": false
+    "timeZone": "Asia/Seoul"
   },
   "operation": {
-    "status": "not-installed",
-    "routineName": "레퍼런스 리서처",
-    "routineId": "",
-    "modelPreference": "",
-    "reportHubEnabled": false,
     "packageRoot": "",
-    "deviceLabel": "",
-    "nodeCommand": ""
-  },
-  "limits": {
-    "maxMinutes": 240,
-    "reserveMinutes": 30,
-    "maxUniqueVideos": 600,
-    "maxRounds": 5,
-    "maxConsecutiveNoNew": 2,
-    "maxPaidAnalyses": 20,
-    "maxAnalyzeAttemptsPerVideo": 3
-  },
-  "integrations": {
-    "supabase": {
-      "status": "unchecked",
-      "requiredForWorkflow": false,
-      "projectRef": "",
-      "scope": "",
-      "checkedAt": "",
-      "evidence": "",
-      "nextAction": ""
-    },
-    "vercel": {
-      "status": "unchecked",
-      "requiredForWorkflow": false,
-      "projectRef": "",
-      "scope": "",
-      "checkedAt": "",
-      "evidence": "",
-      "nextAction": ""
-    }
+    "nodeCommand": "node",
+    "routineId": ""
   }
 }
